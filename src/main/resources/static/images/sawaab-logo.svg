@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img"
+	 aria-label="Sawaab.in badge">
+	<title>Sawaab.in badge</title>
+	<defs>
+		<linearGradient id="swg" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#7dd3fc"/>
+			<stop offset="0.55" stop-color="#38bdf8"/>
+			<stop offset="1" stop-color="#0ea5e9"/>
+		</linearGradient>
+	</defs>
+	<rect x="3" y="3" width="114" height="114" rx="26" fill="#ffffff" stroke="url(#swg)" stroke-width="2.5"/>
+	<g transform="translate(6.6,12.4) scale(0.89)">
+		<path d="M24 56 C27 77 41 91 60 91" fill="none" stroke="#141414" stroke-width="9.5" stroke-linecap="round"/>
+		<path d="M96 56 C93 77 79 91 60 91" fill="none" stroke="#141414" stroke-width="9.5" stroke-linecap="round"/>
+		<path d="M24 56 C21 50 22 45 26 42" fill="none" stroke="#141414" stroke-width="9.5"
+			  stroke-linecap="round"/>
+		<path d="M96 56 C99 50 98 45 94 42" fill="none" stroke="#141414" stroke-width="9.5"
+			  stroke-linecap="round"/>
+		<path d="M60 64 C47.5 55 36 46.5 36 35.5 C36 28 42 23.5 48.5 23.5 C53.5 23.5 57.5 26 60 30.5
+				 C62.5 26 66.5 23.5 71.5 23.5 C78 23.5 84 28 84 35.5 C84 46.5 72.5 55 60 64 Z"
+			  fill="url(#swg)"/>
+		<path d="M88 13 L90.6 17.4 L95 20 L90.6 22.6 L88 27 L85.4 22.6 L81 20 L85.4 17.4 Z" fill="url(#swg)"/>
+		<circle cx="33" cy="15" r="2.4" fill="#f7b2fb"/>
+	</g>
+</svg>

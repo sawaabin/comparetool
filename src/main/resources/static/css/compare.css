@@ -114,6 +114,14 @@ body {
 	padding: 34px 4px 0;
 }
 
+.hero__logo {
+	display: block;
+	width: 104px;
+	height: 104px;
+	margin-bottom: 20px;
+	filter: drop-shadow(0 14px 24px rgba(14, 165, 233, 0.25));
+}
+
 .hero__title {
 	margin: 6px 0 14px;
 	font-size: clamp(2rem, 4.2vw, 2.9rem);
@@ -234,6 +242,59 @@ body {
 
 .fact-list li + li {
 	margin-top: 8px;
+}
+
+.creator-card {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 20px;
+}
+
+.creator-logo {
+	width: 72px;
+	height: 72px;
+	flex: 0 0 auto;
+	filter: drop-shadow(0 12px 20px rgba(14, 165, 233, 0.22));
+}
+
+.creator-body {
+	flex: 1 1 280px;
+	min-width: 220px;
+}
+
+.creator-card .creator-name {
+	margin: 2px 0 4px;
+	font-size: 1.45rem;
+}
+
+.creator-card .creator-role {
+	margin: 0;
+	color: var(--ink-soft);
+}
+
+.creator-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 24px;
+	margin: 14px 0 0;
+	padding: 0;
+	list-style: none;
+	font-size: 0.9rem;
+}
+
+.creator-links li {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
+
+.creator-links__label {
+	font-size: 0.72rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--ink-muted);
 }
 
 .eyebrow {

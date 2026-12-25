@@ -75,7 +75,7 @@ class ExcelComparePageRenderTest {
 			.andExpect(content().string(containsString("site-nav")))
 			.andExpect(content().string(containsString("href=\"/about\"")))
 			.andExpect(content().string(containsString("href=\"/tools\"")))
-			.andExpect(content().string(containsString("/images/logo.svg")))
+			.andExpect(content().string(containsString("/images/sawaab-logo.svg")))
 			.andExpect(content().string(containsString("badge--match")))
 			.andExpect(content().string(containsString("badge--mismatch")))
 			.andExpect(content().string(containsString("/excel-compare/details/0")));
@@ -96,6 +96,8 @@ class ExcelComparePageRenderTest {
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("Compare Tools")))
 			.andExpect(content().string(containsString("site-brand")))
+			.andExpect(content().string(containsString("hero__logo")))
+			.andExpect(content().string(containsString("/images/sawaab-logo.svg")))
 			.andExpect(content().string(containsString("href=\"/about\"")))
 			.andExpect(content().string(containsString("href=\"/tools\"")))
 			.andExpect(content().string(containsString("Open Excel Compare")))
@@ -107,7 +109,10 @@ class ExcelComparePageRenderTest {
 		this.mockMvc.perform(get("/about"))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("open source")))
-			.andExpect(content().string(containsString("Apache POI")));
+			.andExpect(content().string(containsString("Apache POI")))
+			.andExpect(content().string(containsString("Mohd")))
+			.andExpect(content().string(containsString("https://sawaab.in")))
+			.andExpect(content().string(containsString("creator-links")));
 	}
 
 	@Test
@@ -120,7 +125,10 @@ class ExcelComparePageRenderTest {
 	}
 
 	@Test
-	void logoIsServed() throws Exception {
+	void logosAreServed() throws Exception {
+		this.mockMvc.perform(get("/images/sawaab-logo.svg"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("Sawaab.in badge")));
 		this.mockMvc.perform(get("/images/logo.svg"))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("<svg")));
