@@ -9,5 +9,18 @@
 </head>
 
 <body>
+<header class="site-header" th:fragment="siteHeader(active)">
+	<div class="site-header__inner">
+		<a class="site-brand" th:href="@{/}">
+			<img class="site-brand__logo" th:src="@{/images/logo.svg}" alt="Compare Tools logo" width="40" height="40">
+			<span class="site-brand__name">Compare Tools</span>
+		</a>
+		<nav class="site-nav" aria-label="Main menu">
+			<a th:href="@{/about}" th:classappend="${active == 'about'} ? 'is-active'">About</a>
+			<a th:href="@{/tools}" th:classappend="${active == 'tools'} ? 'is-active'">Tools</a>
+		</nav>
+	</div>
+</header>
 </body>
+
 </html>

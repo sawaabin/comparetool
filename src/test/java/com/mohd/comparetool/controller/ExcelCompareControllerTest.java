@@ -49,10 +49,24 @@ class ExcelCompareControllerTest {
 	private ConfigurationService configurationService;
 
 	@Test
-	void rootRedirectsToComparePage() throws Exception {
+	void homePageIsServed() throws Exception {
 		this.mockMvc.perform(get("/"))
-			.andExpect(status().is3xxRedirection())
-			.andExpect(redirectedUrl("/excel-compare"));
+			.andExpect(status().isOk())
+			.andExpect(view().name("home"));
+	}
+
+	@Test
+	void aboutPageIsServed() throws Exception {
+		this.mockMvc.perform(get("/about"))
+			.andExpect(status().isOk())
+			.andExpect(view().name("about"));
+	}
+
+	@Test
+	void toolsPageIsServed() throws Exception {
+		this.mockMvc.perform(get("/tools"))
+			.andExpect(status().isOk())
+			.andExpect(view().name("tools"));
 	}
 
 	@Test

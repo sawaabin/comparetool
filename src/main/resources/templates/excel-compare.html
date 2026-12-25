@@ -1,22 +1,20 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head('Excel Compare')}"></head>
+<head th:replace="~{fragments/layout :: head('Excel Compare - Compare Tools')}"></head>
 <body>
+<header th:replace="~{fragments/layout :: siteHeader('tools')}"></header>
+
 <div class="page">
 
 	<header class="page-header">
-		<div class="brand">
-			<img class="brand-logo" th:src="@{/images/logo.svg}" alt="Excel Compare logo" width="58" height="58">
-			<div class="brand-text">
-				<p class="eyebrow">Spreadsheet quality check</p>
-				<h1>Excel Compare</h1>
-			</div>
-		</div>
+		<p class="eyebrow">Spreadsheet quality check</p>
+		<h1>Excel Compare</h1>
 		<p class="subtitle">
 			Compare every workbook of the source folder with the same-named workbook of the target folder &mdash;
 			sheet by sheet, row by row and cell by cell.
 		</p>
 	</header>
+
 
 	<section class="card">
 		<form class="compare-form" th:action="@{/excel-compare/compare}" method="post">

@@ -9,6 +9,8 @@ workbook of a target folder** — sheet by sheet, row by row and cell by cell �
 the browser. Folder pairs can be saved, reused and deleted, and a single file can be re-compared after it was
 fixed, without repeating the whole folder comparison.
 
+- **Site:** homepage of the open source *Compare Tools* project with an **About** / **Tools** menu; the tools
+  page links to the Excel Compare tool
 - **UI:** Thymeleaf pages — an `Excel Compare` overview and a `Cell by cell comparison` details page
 - **Comparison:** Apache POI, complete cell-by-cell scan of all sheets
 - **Persistence:** Spring Data JDBC + H2 file database, table created by `schema.sql`
@@ -20,6 +22,7 @@ fixed, without repeating the whole folder comparison.
 
 | Feature | Description |
 |---|---|
+| Compare Tools website | Homepage with the two main menus **About** and **Tools**; the tools page lists every utility |
 | Compare whole folders | Compares all `.xlsx`, `.xlsm` and `.xls` files of both folders |
 | Name matching ignoring numbers | `customer.xlsx` is compared with `customer_99293_0.xlsx` (same alphabetical name) |
 | Complete cell comparison | Every sheet, every row and every cell of a row is compared, not only the first mismatch |
@@ -56,9 +59,23 @@ mvnw.cmd spring-boot:run        # Windows
 ./mvnw test                     # runs the whole test suite
 ```
 
-Open <http://localhost:8080> — the root redirects to `/excel-compare`.
+Open <http://localhost:8080> — the homepage of the Compare Tools website. Use the **Tools** menu to reach
+**Excel Compare**, or open `/excel-compare` directly.
 
 ## Using the application
+
+### Pages
+
+| Page | Path | Content |
+|---|---|---|
+| Home | `/` | Hero section, the two main menu cards (**Tools**, **About**) and the featured Excel Compare tool |
+| About | `/about` | Why the project exists, how it is built and how to contribute to the open source project |
+| Tools | `/tools` | Every available tool; **Excel Compare** with its description and an *Open Excel Compare* button |
+| Excel Compare | `/excel-compare` | The workbook comparison tool itself |
+
+The **About** and **Tools** menu is part of the site header and is available on every page.
+
+### Excel Compare workflow
 
 1. **Compare all files**
    Enter the absolute source and target folder paths and press **Compare all files**.
@@ -157,7 +174,7 @@ comparetool/
 │   ├── ComparetoolApplication.java    entry point (creates ./data before start-up)
 │   ├── controller/
 │   │   ├── ExcelCompareController.java  overview, compare, configurations, details, re-compare
-│   │   └── HomeController.java          "/" → "/excel-compare"
+│   │   └── HomeController.java          homepage, about page, tools page
 │   ├── model/
 │   │   ├── CellDifference.java          one differing cell
 │   │   ├── CompareStatus.java           MATCH / MISMATCH
@@ -178,9 +195,12 @@ comparetool/
 │   ├── static/css/compare.css         styling of both pages
 │   ├── static/images/logo.svg         logo / favicon
 │   └── templates/
+│       ├── home.html                  homepage with the About / Tools menu
+│       ├── about.html                 about the open source project
+│       ├── tools.html                 tools overview with the Excel Compare entry
 │       ├── excel-compare.html         overview page
 │       ├── excel-compare-details.html details page
-│       └── fragments/layout.html      shared <head> fragment
+│       └── fragments/layout.html      shared <head> and site header (main menu)
 └── src/test/…                         unit, MVC and full-page render tests
 ```
 
@@ -188,7 +208,9 @@ comparetool/
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/` | redirects to `/excel-compare` |
+| `GET` | `/` | homepage: hero, menu cards and the featured tool |
+| `GET` | `/about` | about the open source project |
+| `GET` | `/tools` | tools overview with the Excel Compare entry |
 | `GET` | `/excel-compare` | form, saved configurations and the last comparison of the session |
 | `POST` | `/excel-compare/compare` | compares both folders, stores the result in the session, redirects back |
 | `POST` | `/excel-compare/configurations` | saves the entered source/target pair |
@@ -318,8 +340,8 @@ Behaviour of the generated scripts:
 |---|---|---|
 | `CompareServiceImplTest` | 17 | pairing with ignored numbers, cell/row counts, missing files, sheet differences, 250-difference cap, single-file re-compare |
 | `ConfigurationServiceImplTest` | 8 | persistence, trimming, duplicate handling, delete, validation |
-| `ExcelCompareControllerTest` | 19 | redirects, flash messages, session handling and form endpoints (mocked services) |
-| `ExcelComparePageRenderTest` | 6 | real Thymeleaf rendering: result table, details page, save/delete configuration, re-compare, logo/CSS assets |
+| `ExcelCompareControllerTest` | 21 | homepage/about/tools views, redirects, flash messages, session handling and form endpoints (mocked services) |
+| `ExcelComparePageRenderTest` | 9 | real Thymeleaf rendering: homepage, about, tools, result table, details page, save/delete configuration, re-compare, logo/CSS assets |
 | `ComparetoolApplicationTests` | 1 | application context |
 
 Tests run against `src/test/resources/application.yaml` (`jdbc:h2:mem:comparetool-test`), so the developer

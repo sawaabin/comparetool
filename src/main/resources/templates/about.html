@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('About - Compare Tools')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: siteHeader('about')}"></header>
+
+<div class="page">
+
+	<header class="page-header">
+		<p class="eyebrow">About</p>
+		<h1>An open source project for trustworthy comparisons</h1>
+		<p class="subtitle">
+			Compare Tools exists because “the values look identical” is not the same as “the files are identical”.
+			The project compares content completely and shows every difference instead of hiding it.
+		</p>
+	</header>
+
+	<section class="card">
+		<h2>Why the project exists</h2>
+		<p>
+			Spreadsheet comparisons are usually done by eye, by a macro that stops at the first mismatch or not at all.
+			That is fine until a single changed cell decides whether a report is correct. Compare Tools was written to
+			make that check boring and repeatable: point it at two folders, get a list of every differing cell with
+			sheet, row, column and both values, and keep the folder pairs you use every day.
+		</p>
+	</section>
+
+	<section class="card">
+		<h2>How it is built</h2>
+		<p>
+			The application is a compact Spring Boot web application and ships as a thin jar release package.
+		</p>
+		<ul class="fact-list">
+			<li><strong>Java 25</strong> with <strong>Spring Boot</strong> and Thymeleaf for the user interface</li>
+			<li><strong>Apache POI</strong> reads the workbooks and compares the displayed cell values</li>
+			<li><strong>Spring Data JDBC + H2</strong> store the saved source/target configurations</li>
+			<li>A complete test suite covers the comparison rules, persistence, controllers and rendered pages</li>
+			<li>The release script produces a thin jar with the dependencies in a <code>libs</code> folder and start/stop scripts for Linux, macOS and Windows</li>
+		</ul>
+	</section>
+
+	<section class="card">
+		<h2>Open source</h2>
+		<p>
+			Compare Tools is an open source project: the sources are public, the design is intentionally small and
+			readable, and improvements are welcome. Everything runs locally &mdash; the folders you compare are read on
+			the machine that runs the application, and no file content leaves it.
+		</p>
+		<ul class="fact-list">
+			<li>Found a bug or a wrong comparison? Describe the two workbooks and what you expected.</li>
+			<li>Missing a tool? The <a class="link" th:href="@{/tools}">tools page</a> is the place where new utilities appear.</li>
+			<li>Contributions: keep the existing conventions, add tests for new comparison rules and update this documentation.</li>
+		</ul>
+		<div class="form-footer">
+			<a class="btn-primary" th:href="@{/tools}">Go to the tools</a>
+			<a class="btn-secondary" th:href="@{/}">Back to the homepage</a>
+		</div>
+	</section>
+
+</div>
+</body>
+</html>

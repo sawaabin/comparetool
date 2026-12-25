@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Tools - Compare Tools')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: siteHeader('tools')}"></header>
+
+<div class="page">
+
+	<header class="page-header">
+		<p class="eyebrow">Tools</p>
+		<h1>Tools</h1>
+		<p class="subtitle">
+			Every Compare Tools utility, ready to use. Each tool is self contained and keeps the comparison result in
+			your browser session &mdash; nothing is uploaded anywhere.
+		</p>
+	</header>
+
+	<section class="card">
+		<div class="tool-row">
+			<img class="tool-row__icon" th:src="@{/images/logo.svg}" alt="" width="52" height="52">
+			<div class="tool-row__body">
+				<h3 class="tool-row__name">Excel Compare</h3>
+				<p class="tool-row__text">
+					Compares two folders of Excel workbooks (<code>.xlsx</code>, <code>.xlsm</code>, <code>.xls</code>).
+					Files are paired by name ignoring numbers, so <code>customer.xlsx</code> is matched with
+					<code>customer_99293_0.xlsx</code>. All sheets, rows and cells are compared; the result lists row
+					and cell differences per file and a details page shows sheet, row, column, source value and target
+					value of every differing cell.
+				</p>
+				<ul class="tool-row__meta">
+					<li>Compare a whole folder at once</li>
+					<li>Save, reuse and delete folder configurations</li>
+					<li>Re-compare a single file after fixing it</li>
+				</ul>
+			</div>
+			<a class="btn-primary tool-row__action" th:href="@{/excel-compare}">Open Excel Compare</a>
+		</div>
+	</section>
+
+	<p class="muted">More tools will be added to this page as the project grows.</p>
+
+</div>
+</body>
+</html>

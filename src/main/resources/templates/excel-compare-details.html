@@ -1,21 +1,19 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head('Excel Compare - Details')}"></head>
+<head th:replace="~{fragments/layout :: head('Excel Compare details - Compare Tools')}"></head>
 <body>
+<header th:replace="~{fragments/layout :: siteHeader('tools')}"></header>
+
 <div class="page">
 
 	<header class="page-header">
-		<div class="brand">
-			<img class="brand-logo" th:src="@{/images/logo.svg}" alt="Excel Compare logo" width="58" height="58">
-			<div class="brand-text">
-				<p class="eyebrow">Cell by cell comparison</p>
-				<h1 th:text="${file.sourceFileName != null ? file.sourceFileName : file.targetFileName}">report.xlsx</h1>
-			</div>
-		</div>
+		<p class="eyebrow">Cell by cell comparison</p>
+		<h1 th:text="${file.sourceFileName != null ? file.sourceFileName : file.targetFileName}">report.xlsx</h1>
 		<p class="subtitle" th:text="${comparison.sourceFolder + ' → ' + comparison.targetFolder}">
 			C:\reports\source → C:\reports\target
 		</p>
 	</header>
+
 
 	<p class="alert alert--success" th:if="${successMessage}" th:text="${successMessage}">
 		File re-compared.

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Compare Tools - open source tools for comparing files and spreadsheets')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: siteHeader('')}"></header>
+
+<div class="page">
+
+	<section class="hero">
+		<p class="eyebrow">Open source project</p>
+		<h1 class="hero__title">Compare tools for files, spreadsheets and data</h1>
+		<p class="hero__text">
+			Compare Tools is a small, open source toolbox that answers one question reliably: <em>is this still the
+			same?</em> Each tool compares its input completely instead of stopping at the first difference, and shows
+			every deviation where it happens &mdash; down to the single cell.
+		</p>
+		<div class="hero__actions">
+			<a class="btn-primary" th:href="@{/tools}">Explore the tools</a>
+			<a class="btn-secondary" th:href="@{/about}">About the project</a>
+		</div>
+	</section>
+
+	<section class="home-grid">
+		<article class="menu-card">
+			<p class="menu-card__eyebrow">Menu</p>
+			<h2 class="menu-card__title">Tools</h2>
+			<p class="menu-card__text">
+				The toolbox itself: focused utilities for comparing documents and data. The first tool is
+				<strong>Excel Compare</strong> &mdash; two folders of workbooks, compared cell by cell.
+			</p>
+			<a class="link" th:href="@{/tools}">Open the tools &rarr;</a>
+		</article>
+		<article class="menu-card">
+			<p class="menu-card__eyebrow">Menu</p>
+			<h2 class="menu-card__title">About</h2>
+			<p class="menu-card__text">
+				Why the project exists, how it is built with Java, Spring Boot and Apache POI, and how you can
+				contribute to this open source project.
+			</p>
+			<a class="link" th:href="@{/about}">Read about the project &rarr;</a>
+		</article>
+	</section>
+
+	<section class="card">
+		<h2>Featured tool</h2>
+		<div class="tool-row">
+			<img class="tool-row__icon" th:src="@{/images/logo.svg}" alt="" width="52" height="52">
+			<div class="tool-row__body">
+				<h3 class="tool-row__name">Excel Compare</h3>
+				<p class="tool-row__text">
+					Compares every workbook of a source folder with the matching workbook of a target folder,
+					sheet by sheet, row by row and cell by cell. Reports row and cell differences, remembers folder
+					pairs and can re-compare a single file.
+				</p>
+			</div>
+			<a class="btn-primary tool-row__action" th:href="@{/excel-compare}">Open Excel Compare</a>
+		</div>
+	</section>
+
+</div>
+</body>
+</html>

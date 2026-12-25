@@ -72,7 +72,9 @@ class ExcelComparePageRenderTest {
 			.andExpect(content().string(containsString("same.xlsx")))
 			.andExpect(content().string(containsString("Row differences")))
 			.andExpect(content().string(containsString("Cell differences")))
-			.andExpect(content().string(containsString("brand-logo")))
+			.andExpect(content().string(containsString("site-nav")))
+			.andExpect(content().string(containsString("href=\"/about\"")))
+			.andExpect(content().string(containsString("href=\"/tools\"")))
 			.andExpect(content().string(containsString("/images/logo.svg")))
 			.andExpect(content().string(containsString("badge--match")))
 			.andExpect(content().string(containsString("badge--mismatch")))
@@ -80,12 +82,41 @@ class ExcelComparePageRenderTest {
 
 		this.mockMvc.perform(get("/excel-compare/details/0").session(session))
 			.andExpect(status().isOk())
-			.andExpect(content().string(containsString("brand-logo")))
+			.andExpect(content().string(containsString("site-nav")))
 			.andExpect(content().string(containsString("Cell differences")))
 			.andExpect(content().string(containsString("Row differences")))
 			.andExpect(content().string(containsString("North")))
 			.andExpect(content().string(containsString("South")))
 			.andExpect(content().string(containsString("Back to comparison")));
+	}
+
+	@Test
+	void homePageShowsTheMainMenuAndTheExcelCompareTool() throws Exception {
+		this.mockMvc.perform(get("/"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("Compare Tools")))
+			.andExpect(content().string(containsString("site-brand")))
+			.andExpect(content().string(containsString("href=\"/about\"")))
+			.andExpect(content().string(containsString("href=\"/tools\"")))
+			.andExpect(content().string(containsString("Open Excel Compare")))
+			.andExpect(content().string(containsString("href=\"/excel-compare\"")));
+	}
+
+	@Test
+	void aboutPageExplainsTheOpenSourceProject() throws Exception {
+		this.mockMvc.perform(get("/about"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("open source")))
+			.andExpect(content().string(containsString("Apache POI")));
+	}
+
+	@Test
+	void toolsPageListsTheExcelCompareTool() throws Exception {
+		this.mockMvc.perform(get("/tools"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("Excel Compare")))
+			.andExpect(content().string(containsString("Open Excel Compare")))
+			.andExpect(content().string(containsString("href=\"/excel-compare\"")));
 	}
 
 	@Test
