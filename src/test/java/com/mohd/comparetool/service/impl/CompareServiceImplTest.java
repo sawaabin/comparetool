@@ -1,0 +1,254 @@
+package com.mohd.comparetool.service.impl;
+
+import com.mohd.comparetool.model.CellDifference;
+import com.mohd.comparetool.model.CompareStatus;
+import com.mohd.comparetool.model.FileComparisonResult;
+import com.mohd.comparetool.model.FolderComparisonResult;
+import com.mohd.comparetool.service.CompareException;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class CompareServiceImplTest {
+
+	private final CompareServiceImpl compareService = new CompareServiceImpl();
+
+	@TempDir
+	Path sourceFolder;
+
+	@TempDir
+	Path targetFolder;
+
+	@Test
+	void compareFoldersReportsMatchWhenWorkbooksAreIdentical() throws IOException {
+		writeWorkbook(this.sourceFolder, "sales.xlsx", "Sheet1",
+				new Object[][] { { "Region", "Amount" }, { "North", 120.5 } });
+		writeWorkbook(this.targetFolder, "sales.xlsx", "Sheet1",
+				new Object[][] { { "Region", "Amount" }, { "North", 120.5 } });
+
+		FolderComparisonResult result = this.compareService.compareFolders(this.sourceFolder.toString(),
+				this.targetFolder.toString());
+
+		assertThat(result.getTotalFiles()).isEqualTo(1);
+		assertThat(result.getMatchCount()).isEqualTo(1);
+		assertThat(result.getMismatchCount()).isZero();
+		assertThat(result.isAllMatched()).isTrue();
+
+		FileComparisonResult file = result.getFiles().get(0);
+		assertThat(file.getSourceFileName()).isEqualTo("sales.xlsx");
+		assertThat(file.getTargetFileName()).isEqualTo("sales.xlsx");
+		assertThat(file.getStatus()).isEqualTo(CompareStatus.MATCH);
+		assertThat(file.getDifferences()).isEmpty();
+		assertThat(file.getSummary()).isEqualTo("Identical content");
+	}
+
+	@Test
+	void compareFoldersReportsEveryDifferingCellOfARow() throws IOException {
+		writeWorkbook(this.sourceFolder, "sales.xlsx", "Data",
+				new Object[][] { { "Region", "Amount", "Owner" }, { "North", 120.5, "Alice" } });
+		writeWorkbook(this.targetFolder, "sales.xlsx", "Data",
+				new Object[][] { { "Region", "Amount", "Owner" }, { "South", 99.0, "Alice" } });
+
+		FileComparisonResult file = this.compareService
+			.compareFolders(this.sourceFolder.toString(), this.targetFolder.toString())
+			.getFiles()
+			.get(0);
+
+		assertThat(file.getStatus()).isEqualTo(CompareStatus.MISMATCH);
+		assertThat(file.getDifferenceCount()).isEqualTo(2);
+		assertThat(file.isDetailsTruncated()).isFalse();
+
+		List<CellDifference> differences = file.getDifferences();
+		CellDifference region = differences.get(0);
+		assertThat(region.getSheetName()).isEqualTo("Data");
+		assertThat(region.getRowNumber()).isEqualTo(2);
+		assertThat(region.getColumn()).isEqualTo("A");
+		assertThat(region.getSourceValue()).isEqualTo("North");
+		assertThat(region.getTargetValue()).isEqualTo("South");
+
+		CellDifference amount = differences.get(1);
+		assertThat(amount.getRowNumber()).isEqualTo(2);
+		assertThat(amount.getColumn()).isEqualTo("B");
+		assertThat(amount.getSourceValue()).isEqualTo("120.5");
+		assertThat(amount.getTargetValue()).isEqualTo("99");
+
+		assertThat(file.getSummary()).isEqualTo("2 cells differ");
+	}
+
+	@Test
+	void compareFoldersDetectsRowsThatOnlyExistInOneWorkbook() throws IOException {
+		writeWorkbook(this.sourceFolder, "sales.xlsx", "Data", new Object[][] { { "Region" }, { "North" } });
+		writeWorkbook(this.targetFolder, "sales.xlsx", "Data",
+				new Object[][] { { "Region" }, { "North" }, { "Extra" } });
+
+		FileComparisonResult file = this.compareService
+			.compareFolders(this.sourceFolder.toString(), this.targetFolder.toString())
+			.getFiles()
+			.get(0);
+
+		assertThat(file.getStatus()).isEqualTo(CompareStatus.MISMATCH);
+		assertThat(file.getDifferences()).hasSize(1);
+		CellDifference difference = file.getDifferences().get(0);
+		assertThat(difference.getRowNumber()).isEqualTo(3);
+		assertThat(difference.getColumn()).isEqualTo("A");
+		assertThat(difference.getSourceValue()).isEmpty();
+		assertThat(difference.getTargetValue()).isEqualTo("Extra");
+	}
+
+	@Test
+	void compareFoldersMarksFilesThatOnlyExistInOneFolderAsMismatch() throws IOException {
+		writeWorkbook(this.sourceFolder, "only-source.xlsx", "Sheet1", new Object[][] { { "value" } });
+		writeWorkbook(this.targetFolder, "only-target.xlsx", "Sheet1", new Object[][] { { "value" } });
+
+		FolderComparisonResult result = this.compareService.compareFolders(this.sourceFolder.toString(),
+				this.targetFolder.toString());
+
+		assertThat(result.getFiles()).hasSize(2);
+		assertThat(result.getMatchCount()).isZero();
+		assertThat(result.getMismatchCount()).isEqualTo(2);
+
+		FileComparisonResult sourceOnly = result.getFiles().get(0);
+		assertThat(sourceOnly.getSourceFileName()).isEqualTo("only-source.xlsx");
+		assertThat(sourceOnly.getTargetFileName()).isNull();
+		assertThat(sourceOnly.getStatus()).isEqualTo(CompareStatus.MISMATCH);
+		assertThat(sourceOnly.getNotes()).containsExactly("File is missing in the target folder");
+
+		FileComparisonResult targetOnly = result.getFiles().get(1);
+		assertThat(targetOnly.getSourceFileName()).isNull();
+		assertThat(targetOnly.getTargetFileName()).isEqualTo("only-target.xlsx");
+		assertThat(targetOnly.getNotes()).containsExactly("File is missing in the source folder");
+	}
+
+	@Test
+	void compareFoldersIgnoresNonExcelFilesAndExcelLockFiles() throws IOException {
+		Files.writeString(this.sourceFolder.resolve("notes.txt"), "not a workbook");
+		Files.writeString(this.targetFolder.resolve("notes.txt"), "not a workbook");
+		Files.writeString(this.sourceFolder.resolve("~$sales.xlsx"), "lock file");
+
+		FolderComparisonResult result = this.compareService.compareFolders(this.sourceFolder.toString(),
+				this.targetFolder.toString());
+
+		assertThat(result.getFiles()).isEmpty();
+		assertThat(result.getTotalFiles()).isZero();
+	}
+
+	@Test
+	void compareFoldersDetectsSheetsThatOnlyExistInOneWorkbook() throws IOException {
+		writeWorkbook(this.sourceFolder, "sales.xlsx",
+				List.of(Map.entry("Summary", new Object[][] { { "value" } }),
+						Map.entry("Details", new Object[][] { { "value" } })));
+		writeWorkbook(this.targetFolder, "sales.xlsx",
+				List.of(Map.entry("Summary", new Object[][] { { "value" } })));
+
+		FileComparisonResult file = this.compareService
+			.compareFolders(this.sourceFolder.toString(), this.targetFolder.toString())
+			.getFiles()
+			.get(0);
+
+		assertThat(file.getStatus()).isEqualTo(CompareStatus.MISMATCH);
+		assertThat(file.getDifferences()).isEmpty();
+		assertThat(file.getNotes()).containsExactly("Sheet 'Details' is missing in the target workbook");
+		assertThat(file.getSummary()).isEqualTo("Workbook structure differs");
+	}
+
+	@Test
+	void compareFoldersReportsDifferentSheetNames() throws IOException {
+		writeWorkbook(this.sourceFolder, "sales.xlsx", "Source Sheet", new Object[][] { { "value" } });
+		writeWorkbook(this.targetFolder, "sales.xlsx", "Target Sheet", new Object[][] { { "value" } });
+
+		FileComparisonResult file = this.compareService
+			.compareFolders(this.sourceFolder.toString(), this.targetFolder.toString())
+			.getFiles()
+			.get(0);
+
+		assertThat(file.getStatus()).isEqualTo(CompareStatus.MISMATCH);
+		assertThat(file.getNotes()).containsExactly(
+				"Sheet #1 is named 'Source Sheet' in the source and 'Target Sheet' in the target");
+	}
+
+	@Test
+	void compareFoldersLimitsTheNumberOfCollectedDifferences() throws IOException {
+		int rowCount = CompareServiceImpl.MAX_DIFFERENCES_PER_FILE + 50;
+		Object[][] sourceRows = new Object[rowCount][1];
+		Object[][] targetRows = new Object[rowCount][1];
+		for (int rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+			sourceRows[rowIndex][0] = "source-" + rowIndex;
+			targetRows[rowIndex][0] = "target-" + rowIndex;
+		}
+		writeWorkbook(this.sourceFolder, "sales.xlsx", "Data", sourceRows);
+		writeWorkbook(this.targetFolder, "sales.xlsx", "Data", targetRows);
+
+		FileComparisonResult file = this.compareService
+			.compareFolders(this.sourceFolder.toString(), this.targetFolder.toString())
+			.getFiles()
+			.get(0);
+
+		assertThat(file.isDetailsTruncated()).isTrue();
+		assertThat(file.getDifferenceCount()).isEqualTo(CompareServiceImpl.MAX_DIFFERENCES_PER_FILE);
+	}
+
+	@Test
+	void compareFoldersFailsWhenSourceFolderDoesNotExist() {
+		String missingFolder = this.sourceFolder.resolve("missing").toString();
+
+		assertThatThrownBy(() -> this.compareService.compareFolders(missingFolder, this.targetFolder.toString()))
+			.isInstanceOf(CompareException.class)
+			.hasMessageContaining("Source folder does not exist or is not a directory");
+	}
+
+	@Test
+	void compareFoldersFailsWhenTargetFolderIsBlank() {
+		assertThatThrownBy(() -> this.compareService.compareFolders(this.sourceFolder.toString(), " "))
+			.isInstanceOf(CompareException.class)
+			.hasMessageContaining("Target folder is required");
+	}
+
+	private Path writeWorkbook(Path folder, String fileName, String sheetName, Object[][] values) throws IOException {
+		return writeWorkbook(folder, fileName, List.of(Map.entry(sheetName, values)));
+	}
+
+	private Path writeWorkbook(Path folder, String fileName, List<Map.Entry<String, Object[][]>> sheets)
+			throws IOException {
+		Path file = folder.resolve(fileName);
+		try (Workbook workbook = new XSSFWorkbook(); OutputStream outputStream = Files.newOutputStream(file)) {
+			for (Map.Entry<String, Object[][]> sheetEntry : sheets) {
+				Sheet sheet = workbook.createSheet(sheetEntry.getKey());
+				Object[][] values = sheetEntry.getValue();
+				for (int rowIndex = 0; rowIndex < values.length; rowIndex++) {
+					Row row = sheet.createRow(rowIndex);
+					for (int columnIndex = 0; columnIndex < values[rowIndex].length; columnIndex++) {
+						writeCell(row, columnIndex, values[rowIndex][columnIndex]);
+					}
+				}
+			}
+			workbook.write(outputStream);
+		}
+		return file;
+	}
+
+	private void writeCell(Row row, int columnIndex, Object value) {
+		switch (value) {
+			case null -> {
+			}
+			case Number number -> row.createCell(columnIndex).setCellValue(number.doubleValue());
+			case Boolean bool -> row.createCell(columnIndex).setCellValue(bool);
+			default -> row.createCell(columnIndex).setCellValue(value.toString());
+		}
+	}
+
+
+
+}

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Excel Compare - Details')}"></head>
+<body>
+<div class="page">
+
+	<header class="page-header">
+		<p class="eyebrow">Cell by cell comparison</p>
+		<h1 th:text="${file.sourceFileName != null ? file.sourceFileName : file.targetFileName}">report.xlsx</h1>
+		<p class="subtitle" th:text="${comparison.sourceFolder + ' → ' + comparison.targetFolder}">
+			C:\reports\source → C:\reports\target
+		</p>
+	</header>
+
+	<section class="card">
+		<div class="detail-header">
+			<span class="badge"
+				  th:classappend="${file.match} ? 'badge--match' : 'badge--mismatch'"
+				  th:text="${file.status}">MISMATCH</span>
+			<span class="muted" th:text="${file.summary}">3 cells differ</span>
+		</div>
+
+		<dl class="detail-grid">
+			<div>
+				<dt>Source file</dt>
+				<dd th:text="${file.sourceFileName != null ? file.sourceFileName : '—'}">report.xlsx</dd>
+			</div>
+			<div>
+				<dt>Target file</dt>
+				<dd th:text="${file.targetFileName != null ? file.targetFileName : '—'}">report.xlsx</dd>
+			</div>
+			<div>
+				<dt>Cell differences</dt>
+				<dd th:text="${file.differenceCount}">0</dd>
+			</div>
+		</dl>
+
+		<ul class="notes" th:unless="${#lists.isEmpty(file.notes)}">
+			<li th:each="note : ${file.notes}" th:text="${note}">
+				Sheet 'Summary' is missing in the target workbook
+			</li>
+		</ul>
+
+		<p class="alert alert--warning" th:if="${file.detailsTruncated}">
+			Only the first <span th:text="${file.differenceCount}"></span> differences are listed.
+		</p>
+	</section>
+
+	<section class="card">
+		<h2>Cell differences</h2>
+
+		<p class="empty-state" th:if="${#lists.isEmpty(file.differences)}">
+			No cell differences were found for this workbook.
+		</p>
+
+		<div class="table-wrapper" th:unless="${#lists.isEmpty(file.differences)}">
+			<table class="result-table">
+				<thead>
+				<tr>
+					<th>Sheet</th>
+					<th class="col-number">Row</th>
+					<th class="col-number">Column</th>
+					<th>Source value</th>
+					<th>Target value</th>
+				</tr>
+				</thead>
+				<tbody>
+				<tr th:each="difference : ${file.differences}">
+					<td th:text="${difference.sheetName}">Sheet1</td>
+					<td class="col-number" th:text="${difference.rowNumber}">2</td>
+					<td class="col-number" th:text="${difference.column}">B</td>
+					<td class="value-cell"
+						th:text="${#strings.isEmpty(difference.sourceValue) ? '(empty)' : difference.sourceValue}">
+						Alpha
+					</td>
+					<td class="value-cell"
+						th:text="${#strings.isEmpty(difference.targetValue) ? '(empty)' : difference.targetValue}">
+						Beta
+					</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+
+		<div class="form-footer">
+			<a class="btn-secondary" th:href="@{/excel-compare}">Back to comparison</a>
+		</div>
+	</section>
+
+</div>
+</body>
+</html>

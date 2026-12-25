@@ -1,0 +1,66 @@
+package com.mohd.comparetool.model;
+
+import lombok.Getter;
+
+import java.util.List;
+
+/**
+ * Comparison outcome of one workbook. A workbook is identified by its file name; when it only exists in one of the
+ * two folders, the name of the missing side stays {@code null}.
+ */
+@Getter
+public class FileComparisonResult {
+
+	private final String sourceFileName;
+
+	private final String targetFileName;
+
+	private final List<CellDifference> differences;
+
+	private final List<String> notes;
+
+	private final boolean detailsTruncated;
+
+	public FileComparisonResult(String sourceFileName, String targetFileName, List<CellDifference> differences,
+			List<String> notes, boolean detailsTruncated) {
+		this.sourceFileName = sourceFileName;
+		this.targetFileName = targetFileName;
+		this.differences = List.copyOf(differences);
+		this.notes = List.copyOf(notes);
+		this.detailsTruncated = detailsTruncated;
+	}
+
+	public CompareStatus getStatus() {
+		return differences.isEmpty() && notes.isEmpty() ? CompareStatus.MATCH : CompareStatus.MISMATCH;
+	}
+
+	public boolean isMatch() {
+		return getStatus() == CompareStatus.MATCH;
+	}
+
+	public int getDifferenceCount() {
+		return differences.size();
+	}
+
+	/**
+	 * Short text used by the result table to explain the status.
+	 * @return a human readable summary of the comparison
+	 */
+	public String getSummary() {
+		if (isMatch()) {
+			return "Identical content";
+		}
+		if (this.sourceFileName == null) {
+			return "File is missing in the source folder";
+		}
+		if (this.targetFileName == null) {
+			return "File is missing in the target folder";
+		}
+		if (this.differences.isEmpty()) {
+			return "Workbook structure differs";
+		}
+		String summary = this.differences.size() + (this.differences.size() == 1 ? " cell differs" : " cells differ");
+		return this.detailsTruncated ? summary + " (first " + this.differences.size() + " shown)" : summary;
+	}
+
+}

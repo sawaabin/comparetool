@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Excel Compare')}"></head>
+<body>
+<div class="page">
+
+	<header class="page-header">
+		<p class="eyebrow">Spreadsheet quality check</p>
+		<h1>Excel Compare</h1>
+		<p class="subtitle">
+			Compare every workbook of the source folder with the same-named workbook of the target folder &mdash;
+			sheet by sheet, row by row and cell by cell.
+		</p>
+	</header>
+
+	<section class="card">
+		<form class="compare-form" th:action="@{/excel-compare/compare}" method="post">
+			<div class="form-grid">
+				<div class="field">
+					<label for="sourceFolder">Source folder</label>
+					<input type="text" id="sourceFolder" name="sourceFolder" th:value="${sourceFolder}"
+						   placeholder="C:\reports\source" autocomplete="off" spellcheck="false" required>
+					<p class="hint">Full path of the folder that contains the original workbooks.</p>
+				</div>
+				<div class="field">
+					<label for="targetFolder">Target folder</label>
+					<input type="text" id="targetFolder" name="targetFolder" th:value="${targetFolder}"
+						   placeholder="C:\reports\target" autocomplete="off" spellcheck="false" required>
+					<p class="hint">Full path of the folder that contains the workbooks to verify.</p>
+				</div>
+			</div>
+			<div class="form-footer">
+				<button type="submit" class="btn-primary">Compare all files</button>
+				<span class="hint">Supported formats: .xlsx, .xlsm, .xls</span>
+			</div>
+		</form>
+
+		<p class="alert alert--error" th:if="${errorMessage}" th:text="${errorMessage}">
+			Both folders are required.
+		</p>
+	</section>
+
+	<section class="card" th:if="${comparison != null}">
+		<div class="result-header">
+			<div>
+				<h2>Comparison result</h2>
+				<p class="result-path">
+					<span th:text="${comparison.sourceFolder}">C:\reports\source</span>
+					<span class="arrow">&rarr;</span>
+					<span th:text="${comparison.targetFolder}">C:\reports\target</span>
+					<span class="muted">&middot; <span th:text="${comparison.comparedAtLabel}">25 Dec 2026, 10:15:00</span></span>
+				</p>
+			</div>
+			<ul class="chips">
+				<li class="chip" th:text="${comparison.totalFiles} + ' files'">0 files</li>
+				<li class="chip chip--match" th:text="${comparison.matchCount} + ' match'">0 match</li>
+				<li class="chip chip--mismatch" th:text="${comparison.mismatchCount} + ' mismatch'">0 mismatch</li>
+			</ul>
+		</div>
+
+		<p class="empty-state" th:if="${#lists.isEmpty(comparison.files)}">
+			No Excel files were found in the selected folders.
+		</p>
+
+		<div class="table-wrapper" th:unless="${#lists.isEmpty(comparison.files)}">
+			<table class="result-table">
+				<thead>
+				<tr>
+					<th class="col-index">#</th>
+					<th>Source file name</th>
+					<th>Target file name</th>
+					<th>Compare status</th>
+					<th>Difference</th>
+					<th class="col-details">Details</th>
+				</tr>
+				</thead>
+				<tbody>
+				<tr th:each="file, iter : ${comparison.files}">
+					<td class="col-index" th:text="${iter.count}">1</td>
+					<td class="file-name" th:text="${file.sourceFileName != null ? file.sourceFileName : '—'}">
+						report.xlsx
+					</td>
+					<td class="file-name" th:text="${file.targetFileName != null ? file.targetFileName : '—'}">
+						report.xlsx
+					</td>
+					<td>
+						<span class="badge"
+							  th:classappend="${file.match} ? 'badge--match' : 'badge--mismatch'"
+							  th:text="${file.status}">MATCH</span>
+					</td>
+					<td class="muted" th:text="${file.summary}">Identical content</td>
+					<td class="col-details">
+						<a class="link" th:href="@{/excel-compare/details/{fileIndex}(fileIndex=${iter.index})}">
+							Show details
+						</a>
+					</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
+	</section>
+
+	<footer class="page-footer">
+		<p>
+			Files are paired by name. Every sheet is compared row by row, and every cell of a row is compared
+			including rows or columns that only exist in one of the workbooks.
+		</p>
+	</footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,276 @@
+package com.mohd.comparetool.service.impl;
+
+import com.mohd.comparetool.model.CellDifference;
+import com.mohd.comparetool.model.FileComparisonResult;
+import com.mohd.comparetool.model.FolderComparisonResult;
+import com.mohd.comparetool.service.CompareException;
+import com.mohd.comparetool.service.CompareService;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.FormulaEvaluator;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.ss.util.CellReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * Default {@link CompareService} implementation based on Apache POI.
+ * <p>
+ * Files are paired by name (case insensitive). For every pair the service walks the sheets from the first to the last
+ * sheet, then every row and finally every cell of that row, so a file is compared completely cell by cell instead of
+ * stopping at the first mismatch.
+ */
+@Service
+public class CompareServiceImpl implements CompareService {
+
+	/**
+	 * Upper bound of collected cell differences per file so a completely different workbook does not produce an
+	 * endless details page.
+	 */
+	static final int MAX_DIFFERENCES_PER_FILE = 250;
+
+	/**
+	 * Excel extensions supported by {@link WorkbookFactory}.
+	 */
+	private static final Set<String> EXCEL_EXTENSIONS = Set.of("xls", "xlsx", "xlsm");
+
+	private static final Logger log = LoggerFactory.getLogger(CompareServiceImpl.class);
+
+	@Override
+	public FolderComparisonResult compareFolders(String sourceFolder, String targetFolder) {
+		Path sourceDirectory = toDirectory(sourceFolder, "Source");
+		Path targetDirectory = toDirectory(targetFolder, "Target");
+
+		Map<String, Path> sourceFiles = listExcelFiles(sourceDirectory);
+		Map<String, Path> targetFiles = listExcelFiles(targetDirectory);
+
+		Set<String> fileKeys = new TreeSet<>();
+		fileKeys.addAll(sourceFiles.keySet());
+		fileKeys.addAll(targetFiles.keySet());
+
+		List<FileComparisonResult> results = new ArrayList<>(fileKeys.size());
+		for (String fileKey : fileKeys) {
+			Path sourceFile = sourceFiles.get(fileKey);
+			Path targetFile = targetFiles.get(fileKey);
+			if (sourceFile != null && targetFile != null) {
+				results.add(compareFiles(sourceFile, targetFile));
+			}
+			else if (sourceFile != null) {
+				results.add(new FileComparisonResult(fileName(sourceFile), null, List.of(),
+						List.of("File is missing in the target folder"), false));
+			}
+			else {
+				results.add(new FileComparisonResult(null, fileName(targetFile), List.of(),
+						List.of("File is missing in the source folder"), false));
+			}
+		}
+		return new FolderComparisonResult(sourceDirectory.toString(), targetDirectory.toString(), LocalDateTime.now(),
+				results);
+	}
+
+	/**
+	 * Compares two workbooks cell by cell and collects every difference of every row.
+	 * @param sourceFile the workbook of the source folder
+	 * @param targetFile the workbook of the target folder
+	 * @return the outcome of the comparison
+	 */
+	FileComparisonResult compareFiles(Path sourceFile, Path targetFile) {
+		List<CellDifference> differences = new ArrayList<>();
+		List<String> notes = new ArrayList<>();
+		DifferenceCollector collector = new DifferenceCollector(differences);
+		try (Workbook sourceWorkbook = openWorkbook(sourceFile);
+				Workbook targetWorkbook = openWorkbook(targetFile)) {
+			DataFormatter formatter = new DataFormatter(Locale.US);
+			FormulaEvaluator sourceEvaluator = sourceWorkbook.getCreationHelper().createFormulaEvaluator();
+			FormulaEvaluator targetEvaluator = targetWorkbook.getCreationHelper().createFormulaEvaluator();
+			int sheetCount = Math.max(sourceWorkbook.getNumberOfSheets(), targetWorkbook.getNumberOfSheets());
+			for (int sheetIndex = 0; sheetIndex < sheetCount && !collector.isFull(); sheetIndex++) {
+				Sheet sourceSheet = sheet(sourceWorkbook, sheetIndex);
+				Sheet targetSheet = sheet(targetWorkbook, sheetIndex);
+				if (sourceSheet == null) {
+					notes.add("Sheet '" + targetSheet.getSheetName() + "' is missing in the source workbook");
+					continue;
+				}
+				if (targetSheet == null) {
+					notes.add("Sheet '" + sourceSheet.getSheetName() + "' is missing in the target workbook");
+					continue;
+				}
+				if (!sourceSheet.getSheetName().equals(targetSheet.getSheetName())) {
+					notes.add("Sheet #" + (sheetIndex + 1) + " is named '" + sourceSheet.getSheetName()
+							+ "' in the source and '" + targetSheet.getSheetName() + "' in the target");
+				}
+				compareSheets(sourceSheet, targetSheet, formatter, sourceEvaluator, targetEvaluator, collector);
+			}
+		}
+		catch (IOException | RuntimeException ex) {
+			log.warn("Could not compare '{}' with '{}'", sourceFile, targetFile, ex);
+			notes.add("File could not be read: " + ex.getMessage());
+		}
+		return new FileComparisonResult(fileName(sourceFile), fileName(targetFile), differences, notes,
+				collector.isFull());
+	}
+
+	/**
+	 * Compares all rows of two sheets. Row {@code n} of the source is compared with row {@code n} of the target and
+	 * every cell of the row is checked, including cells that only exist on one side.
+	 */
+	private void compareSheets(Sheet sourceSheet, Sheet targetSheet, DataFormatter formatter,
+			FormulaEvaluator sourceEvaluator, FormulaEvaluator targetEvaluator, DifferenceCollector collector) {
+		int lastRowIndex = Math.max(sourceSheet.getLastRowNum(), targetSheet.getLastRowNum());
+		for (int rowIndex = 0; rowIndex <= lastRowIndex; rowIndex++) {
+			Row sourceRow = sourceSheet.getRow(rowIndex);
+			Row targetRow = targetSheet.getRow(rowIndex);
+			if (sourceRow == null && targetRow == null) {
+				continue;
+			}
+			int lastCellIndex = Math.max(lastCellIndex(sourceRow), lastCellIndex(targetRow));
+			for (int cellIndex = 0; cellIndex < lastCellIndex; cellIndex++) {
+				String sourceValue = cellValue(sourceRow, cellIndex, formatter, sourceEvaluator);
+				String targetValue = cellValue(targetRow, cellIndex, formatter, targetEvaluator);
+				if (!sourceValue.equals(targetValue)) {
+					collector.add(new CellDifference(sourceSheet.getSheetName(), rowIndex + 1,
+							CellReference.convertNumToColString(cellIndex), sourceValue, targetValue));
+					if (collector.isFull()) {
+						return;
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Reads the displayed value of a cell, so formatted numbers and dates are compared the way Excel shows them.
+	 * Blank or missing cells result in an empty string.
+	 */
+	private String cellValue(Row row, int cellIndex, DataFormatter formatter, FormulaEvaluator evaluator) {
+		if (row == null) {
+			return "";
+		}
+		Cell cell = row.getCell(cellIndex, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
+		if (cell == null) {
+			return "";
+		}
+		String value;
+		try {
+			value = formatter.formatCellValue(cell, evaluator);
+		}
+		catch (RuntimeException ex) {
+			// A formula that cannot be evaluated is compared by its raw representation instead.
+			value = formatter.formatCellValue(cell);
+		}
+		return (value == null) ? "" : value.strip();
+	}
+
+	private int lastCellIndex(Row row) {
+		if (row == null || row.getLastCellNum() < 0) {
+			return 0;
+		}
+		return row.getLastCellNum();
+	}
+
+	private Workbook openWorkbook(Path file) throws IOException {
+		return WorkbookFactory.create(file.toFile());
+	}
+
+	private Sheet sheet(Workbook workbook, int sheetIndex) {
+		return (sheetIndex < workbook.getNumberOfSheets()) ? workbook.getSheetAt(sheetIndex) : null;
+	}
+
+	private String fileName(Path file) {
+		return (file != null) ? file.getFileName().toString() : null;
+	}
+
+	private Path toDirectory(String folder, String label) {
+		if (folder == null || folder.isBlank()) {
+			throw new CompareException(label + " folder is required");
+		}
+		Path directory;
+		try {
+			directory = Path.of(folder.strip());
+		}
+		catch (InvalidPathException ex) {
+			throw new CompareException(label + " folder is not a valid path: " + folder, ex);
+		}
+		if (!Files.isDirectory(directory)) {
+			throw new CompareException(label + " folder does not exist or is not a directory: " + folder.strip());
+		}
+		return directory.toAbsolutePath().normalize();
+	}
+
+	private Map<String, Path> listExcelFiles(Path directory) {
+		try (Stream<Path> files = Files.list(directory)) {
+			return files.filter(Files::isRegularFile)
+				.filter(this::isExcelFile)
+				.collect(Collectors.toMap(file -> file.getFileName().toString().toLowerCase(Locale.ROOT),
+						Function.identity(), (first, second) -> first, TreeMap::new));
+		}
+		catch (IOException ex) {
+			throw new CompareException("Unable to read the content of folder: " + directory, ex);
+		}
+	}
+
+	private boolean isExcelFile(Path file) {
+		String name = file.getFileName().toString();
+		if (name.startsWith("~$")) {
+			// Excel lock file that is created while a workbook is open.
+			return false;
+		}
+		int extensionSeparator = name.lastIndexOf('.');
+		return extensionSeparator > -1
+				&& EXCEL_EXTENSIONS.contains(name.substring(extensionSeparator + 1).toLowerCase(Locale.ROOT));
+	}
+
+	/**
+	 * Collects cell differences row by row and stops at {@link #MAX_DIFFERENCES_PER_FILE}.
+	 */
+	private static final class DifferenceCollector {
+
+		private final List<CellDifference> differences;
+
+		private boolean full;
+
+		private DifferenceCollector(List<CellDifference> differences) {
+			this.differences = differences;
+		}
+
+		private void add(CellDifference difference) {
+			if (this.full) {
+				return;
+			}
+			if (this.differences.size() >= MAX_DIFFERENCES_PER_FILE) {
+				this.full = true;
+				return;
+			}
+			this.differences.add(difference);
+		}
+
+		private boolean isFull() {
+			return this.full;
+		}
+
+	}
+
+
+
+
+}
