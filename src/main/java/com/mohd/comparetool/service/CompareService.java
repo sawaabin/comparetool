@@ -1,5 +1,6 @@
 package com.mohd.comparetool.service;
 
+import com.mohd.comparetool.model.FileComparisonResult;
 import com.mohd.comparetool.model.FolderComparisonResult;
 
 /**
@@ -17,5 +18,18 @@ public interface CompareService {
 	 * @throws CompareException when a folder is missing or cannot be read
 	 */
 	FolderComparisonResult compareFolders(String sourceFolder, String targetFolder);
+
+	/**
+	 * Re-runs the comparison of a single file pair, for example after the workbooks were changed on disk. The pair is
+	 * looked up by its name ignoring numbers, so a file that was added to one of the folders is picked up as well.
+	 * @param sourceFolder absolute path of the source folder of the original comparison
+	 * @param targetFolder absolute path of the target folder of the original comparison
+	 * @param sourceFileName name of the source file of the pair, may be {@code null} when it was missing
+	 * @param targetFileName name of the target file of the pair, may be {@code null} when it was missing
+	 * @return the refreshed comparison of that single file
+	 * @throws CompareException when a folder is invalid or no file with the same name exists anymore
+	 */
+	FileComparisonResult compareFile(String sourceFolder, String targetFolder, String sourceFileName,
+			String targetFileName);
 
 }

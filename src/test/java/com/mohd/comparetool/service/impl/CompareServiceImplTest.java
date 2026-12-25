@@ -69,6 +69,7 @@ class CompareServiceImplTest {
 
 		assertThat(file.getStatus()).isEqualTo(CompareStatus.MISMATCH);
 		assertThat(file.getDifferenceCount()).isEqualTo(2);
+		assertThat(file.getRowDifferenceCount()).isEqualTo(1);
 		assertThat(file.isDetailsTruncated()).isFalse();
 
 		List<CellDifference> differences = file.getDifferences();
@@ -86,6 +87,22 @@ class CompareServiceImplTest {
 		assertThat(amount.getTargetValue()).isEqualTo("99");
 
 		assertThat(file.getSummary()).isEqualTo("2 cells differ");
+	}
+
+	@Test
+	void compareFoldersCountsDifferingRowsSeparatelyFromCells() throws IOException {
+		writeWorkbook(this.sourceFolder, "orders.xlsx", "Data",
+				new Object[][] { { "A", "B" }, { "x", "y" }, { "z", "w" }, { "same", "same" } });
+		writeWorkbook(this.targetFolder, "orders.xlsx", "Data",
+				new Object[][] { { "A", "B" }, { "x", "changed" }, { "changed", "w" }, { "same", "same" } });
+
+		FileComparisonResult file = this.compareService
+			.compareFolders(this.sourceFolder.toString(), this.targetFolder.toString())
+			.getFiles()
+			.get(0);
+
+		assertThat(file.getDifferenceCount()).isEqualTo(2);
+		assertThat(file.getRowDifferenceCount()).isEqualTo(2);
 	}
 
 	@Test
@@ -189,6 +206,54 @@ class CompareServiceImplTest {
 		assertThat(unpaired.getSourceFileName()).isEqualTo("report_2.xlsx");
 		assertThat(unpaired.getTargetFileName()).isNull();
 		assertThat(unpaired.getNotes()).containsExactly("File is missing in the target folder");
+	}
+
+	@Test
+	void compareFileRecomparesASinglePairAfterTheWorkbookChanged() throws IOException {
+		writeWorkbook(this.sourceFolder, "customer.xlsx", "Data", new Object[][] { { "Name" }, { "Alice" } });
+		writeWorkbook(this.targetFolder, "customer_100003_002.xlsx", "Data",
+				new Object[][] { { "Name" }, { "Bob" } });
+
+		FolderComparisonResult first = this.compareService.compareFolders(this.sourceFolder.toString(),
+				this.targetFolder.toString());
+		assertThat(first.getFiles().get(0).getStatus()).isEqualTo(CompareStatus.MISMATCH);
+
+		writeWorkbook(this.targetFolder, "customer_100003_002.xlsx", "Data",
+				new Object[][] { { "Name" }, { "Alice" } });
+
+		FileComparisonResult refreshed = this.compareService.compareFile(this.sourceFolder.toString(),
+				this.targetFolder.toString(), "customer.xlsx", "customer_100003_002.xlsx");
+
+		assertThat(refreshed.getStatus()).isEqualTo(CompareStatus.MATCH);
+		assertThat(refreshed.getDifferences()).isEmpty();
+		assertThat(refreshed.getSourceFileName()).isEqualTo("customer.xlsx");
+		assertThat(refreshed.getTargetFileName()).isEqualTo("customer_100003_002.xlsx");
+	}
+
+	@Test
+	void compareFilePicksUpAWorkbookThatWasAddedAfterTheLastComparison() throws IOException {
+		writeWorkbook(this.sourceFolder, "orders.xlsx", "Data", new Object[][] { { "Item" } });
+
+		FolderComparisonResult first = this.compareService.compareFolders(this.sourceFolder.toString(),
+				this.targetFolder.toString());
+		assertThat(first.getFiles().get(0).getTargetFileName()).isNull();
+		assertThat(first.getFiles().get(0).getStatus()).isEqualTo(CompareStatus.MISMATCH);
+
+		writeWorkbook(this.targetFolder, "orders_2026.xlsx", "Data", new Object[][] { { "Item" } });
+
+		FileComparisonResult refreshed = this.compareService.compareFile(this.sourceFolder.toString(),
+				this.targetFolder.toString(), "orders.xlsx", null);
+
+		assertThat(refreshed.getTargetFileName()).isEqualTo("orders_2026.xlsx");
+		assertThat(refreshed.getStatus()).isEqualTo(CompareStatus.MATCH);
+	}
+
+	@Test
+	void compareFileFailsWhenTheWorkbookNoLongerExists() {
+		assertThatThrownBy(() -> this.compareService.compareFile(this.sourceFolder.toString(),
+				this.targetFolder.toString(), "ghost.xlsx", "ghost.xlsx"))
+			.isInstanceOf(CompareException.class)
+			.hasMessageContaining("was not found in the source or the target folder");
 	}
 
 	@Test

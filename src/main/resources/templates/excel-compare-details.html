@@ -12,12 +12,24 @@
 		</p>
 	</header>
 
+	<p class="alert alert--success" th:if="${successMessage}" th:text="${successMessage}">
+		File re-compared.
+	</p>
+
+	<p class="alert alert--error" th:if="${errorMessage}" th:text="${errorMessage}">
+		The file could not be re-compared.
+	</p>
+
 	<section class="card">
 		<div class="detail-header">
 			<span class="badge"
 				  th:classappend="${file.match} ? 'badge--match' : 'badge--mismatch'"
 				  th:text="${file.status}">MISMATCH</span>
 			<span class="muted" th:text="${file.summary}">3 cells differ</span>
+			<form class="detail-actions" method="post"
+				  th:action="@{/excel-compare/details/{fileIndex}/compare(fileIndex=${fileIndex})}">
+				<button type="submit" class="btn-secondary">Compare file</button>
+			</form>
 		</div>
 
 		<dl class="detail-grid">
@@ -28,6 +40,10 @@
 			<div>
 				<dt>Target file</dt>
 				<dd th:text="${file.targetFileName != null ? file.targetFileName : '—'}">report.xlsx</dd>
+			</div>
+			<div>
+				<dt>Row differences</dt>
+				<dd th:text="${file.rowDifferenceCount}">0</dd>
 			</div>
 			<div>
 				<dt>Cell differences</dt>

@@ -98,6 +98,51 @@ public class CompareServiceImpl implements CompareService {
 				results);
 	}
 
+	@Override
+	public FileComparisonResult compareFile(String sourceFolder, String targetFolder, String sourceFileName,
+			String targetFileName) {
+		Path sourceDirectory = toDirectory(sourceFolder, "Source");
+		Path targetDirectory = toDirectory(targetFolder, "Target");
+		String referenceName = (sourceFileName != null) ? sourceFileName : targetFileName;
+		if (referenceName == null || referenceName.isBlank()) {
+			throw new CompareException("No file was selected for the comparison");
+		}
+		String fileKey = comparisonKey(referenceName);
+		Path sourceFile = findFile(sourceDirectory, fileKey, sourceFileName);
+		Path targetFile = findFile(targetDirectory, fileKey, targetFileName);
+		if (sourceFile != null && targetFile != null) {
+			return compareFiles(sourceFile, targetFile);
+		}
+		if (sourceFile != null) {
+			return new FileComparisonResult(fileName(sourceFile), null, List.of(),
+					List.of("File is missing in the target folder"), false);
+		}
+		if (targetFile != null) {
+			return new FileComparisonResult(null, fileName(targetFile), List.of(),
+					List.of("File is missing in the source folder"), false);
+		}
+		throw new CompareException("'" + referenceName + "' was not found in the source or the target folder");
+	}
+
+	/**
+	 * Finds the file of a folder that belongs to a comparison key. The preferred name wins, otherwise the first file
+	 * of the group is used, so renamed or newly added workbooks are picked up by a re-comparison.
+	 */
+	private Path findFile(Path directory, String fileKey, String preferredFileName) {
+		List<Path> candidates = groupExcelFiles(directory).getOrDefault(fileKey, List.of());
+		if (candidates.isEmpty()) {
+			return null;
+		}
+		if (preferredFileName != null) {
+			for (Path candidate : candidates) {
+				if (fileName(candidate).equalsIgnoreCase(preferredFileName)) {
+					return candidate;
+				}
+			}
+		}
+		return candidates.getFirst();
+	}
+
 	/**
 	 * Compares two workbooks cell by cell and collects every difference of every row.
 	 * @param sourceFile the workbook of the source folder

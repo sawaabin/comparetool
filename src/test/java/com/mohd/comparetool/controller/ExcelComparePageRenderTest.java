@@ -70,6 +70,8 @@ class ExcelComparePageRenderTest {
 			.andExpect(content().string(containsString("Compare all files")))
 			.andExpect(content().string(containsString("sales.xlsx")))
 			.andExpect(content().string(containsString("same.xlsx")))
+			.andExpect(content().string(containsString("Row differences")))
+			.andExpect(content().string(containsString("Cell differences")))
 			.andExpect(content().string(containsString("badge--match")))
 			.andExpect(content().string(containsString("badge--mismatch")))
 			.andExpect(content().string(containsString("/excel-compare/details/0")));
@@ -77,6 +79,7 @@ class ExcelComparePageRenderTest {
 		this.mockMvc.perform(get("/excel-compare/details/0").session(session))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("Cell differences")))
+			.andExpect(content().string(containsString("Row differences")))
 			.andExpect(content().string(containsString("North")))
 			.andExpect(content().string(containsString("South")))
 			.andExpect(content().string(containsString("Back to comparison")));
@@ -134,8 +137,40 @@ class ExcelComparePageRenderTest {
 			.andExpect(content().string(containsString("Configuration deleted.")));
 	}
 
-	private void writeWorkbook(Path file, Object[][] values) throws IOException {
+	@Test
+	void compareFileButtonRecomparesTheSelectedWorkbook() throws Exception {
+		writeWorkbook(this.sourceFolder.resolve("report.xlsx"), new Object[][] { { "Status" }, { "Open" } });
+		Path targetFile = this.targetFolder.resolve("report_77.xlsx");
+		writeWorkbook(targetFile, new Object[][] { { "Status" }, { "Closed" } });
 
+		MvcResult compareResult = this.mockMvc
+			.perform(post("/excel-compare/compare").param("sourceFolder", this.sourceFolder.toString())
+				.param("targetFolder", this.targetFolder.toString()))
+			.andExpect(status().is3xxRedirection())
+			.andReturn();
+
+		MockHttpSession session = (MockHttpSession) compareResult.getRequest().getSession(false);
+
+		this.mockMvc.perform(get("/excel-compare/details/0").session(session))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("badge--mismatch")))
+			.andExpect(content().string(containsString("Compare file")))
+			.andExpect(content().string(containsString("/excel-compare/details/0/compare")));
+
+		writeWorkbook(targetFile, new Object[][] { { "Status" }, { "Open" } });
+
+		this.mockMvc.perform(post("/excel-compare/details/0/compare").session(session))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrl("/excel-compare/details/0"));
+
+		this.mockMvc.perform(get("/excel-compare/details/0").session(session))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("File re-compared: report.xlsx")))
+			.andExpect(content().string(containsString("badge--match")))
+			.andExpect(content().string(containsString("No cell differences were found")));
+	}
+
+	private Path writeWorkbook(Path file, Object[][] values) throws IOException {
 		try (Workbook workbook = new XSSFWorkbook(); OutputStream outputStream = Files.newOutputStream(file)) {
 			Sheet sheet = workbook.createSheet("Data");
 			for (int rowIndex = 0; rowIndex < values.length; rowIndex++) {
@@ -146,6 +181,7 @@ class ExcelComparePageRenderTest {
 			}
 			workbook.write(outputStream);
 		}
+		return file;
 	}
 
 }

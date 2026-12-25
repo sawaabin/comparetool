@@ -109,7 +109,8 @@
 					<th>Source file name</th>
 					<th>Target file name</th>
 					<th>Compare status</th>
-					<th>Difference</th>
+					<th class="col-count">Row differences</th>
+					<th class="col-count">Cell differences</th>
 					<th class="col-details">Details</th>
 				</tr>
 				</thead>
@@ -126,8 +127,10 @@
 						<span class="badge"
 							  th:classappend="${file.match} ? 'badge--match' : 'badge--mismatch'"
 							  th:text="${file.status}">MATCH</span>
+						<span class="status-note" th:text="${file.summary}">Identical content</span>
 					</td>
-					<td class="muted" th:text="${file.summary}">Identical content</td>
+					<td class="col-count" th:text="${file.rowDifferenceCount}">0</td>
+					<td class="col-count" th:text="${file.differenceCount}">0</td>
 					<td class="col-details">
 						<a class="link" th:href="@{/excel-compare/details/{fileIndex}(fileIndex=${iter.index})}">
 							Show details

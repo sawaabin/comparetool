@@ -213,6 +213,15 @@ body {
 	gap: 12px;
 }
 
+.detail-actions {
+	margin: 0 0 0 auto;
+}
+
+.detail-actions .btn-secondary {
+	padding: 9px 16px;
+	font-size: 0.85rem;
+}
+
 .result-path {
 	margin: 0;
 	font-size: 0.9rem;
@@ -304,6 +313,20 @@ body {
 
 .col-number {
 	width: 84px;
+}
+
+.col-count {
+	width: 118px;
+	text-align: right;
+	color: var(--ink-soft);
+	font-variant-numeric: tabular-nums;
+}
+
+.status-note {
+	display: block;
+	margin-top: 4px;
+	font-size: 0.76rem;
+	color: var(--ink-muted);
 }
 
 .col-details {

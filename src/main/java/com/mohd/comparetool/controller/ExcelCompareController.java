@@ -1,5 +1,6 @@
 package com.mohd.comparetool.controller;
 
+import com.mohd.comparetool.model.FileComparisonResult;
 import com.mohd.comparetool.model.FolderComparisonResult;
 import com.mohd.comparetool.service.CompareException;
 import com.mohd.comparetool.service.CompareService;
@@ -14,6 +15,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Controller of the Excel Compare page.
@@ -130,6 +135,33 @@ public class ExcelCompareController {
 					"Configuration could not be deleted: " + ex.getMessage());
 		}
 		return "redirect:/excel-compare";
+	}
+
+	@PostMapping("/details/{fileIndex}/compare")
+	public String compareSelectedFile(@PathVariable int fileIndex, HttpSession session,
+			RedirectAttributes redirectAttributes) {
+		if (!(session.getAttribute(COMPARISON_SESSION_KEY) instanceof FolderComparisonResult comparison)
+				|| fileIndex < 0 || fileIndex >= comparison.getFiles().size()) {
+			return "redirect:/excel-compare";
+		}
+		FileComparisonResult previous = comparison.getFiles().get(fileIndex);
+		try {
+			FileComparisonResult refreshed = this.compareService.compareFile(comparison.getSourceFolder(),
+					comparison.getTargetFolder(), previous.getSourceFileName(), previous.getTargetFileName());
+			List<FileComparisonResult> files = new ArrayList<>(comparison.getFiles());
+			files.set(fileIndex, refreshed);
+			session.setAttribute(COMPARISON_SESSION_KEY, new FolderComparisonResult(comparison.getSourceFolder(),
+					comparison.getTargetFolder(), LocalDateTime.now(), files));
+			redirectAttributes.addFlashAttribute("successMessage", "File re-compared: " + fileLabel(refreshed));
+		}
+		catch (CompareException ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/excel-compare/details/" + fileIndex;
+	}
+
+	private String fileLabel(FileComparisonResult file) {
+		return (file.getSourceFileName() != null) ? file.getSourceFileName() : file.getTargetFileName();
 	}
 
 	@GetMapping("/details/{fileIndex}")

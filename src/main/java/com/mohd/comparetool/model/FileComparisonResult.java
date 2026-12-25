@@ -54,6 +54,18 @@ public class FileComparisonResult {
 	}
 
 	/**
+	 * Number of rows that contain at least one differing cell. All differences of one row are counted once, so a row
+	 * with three changed cells still counts as one row difference.
+	 * @return the number of rows with at least one cell difference
+	 */
+	public int getRowDifferenceCount() {
+		return (int) this.differences.stream()
+			.map(difference -> difference.getSheetName() + '#' + difference.getRowNumber())
+			.distinct()
+			.count();
+	}
+
+	/**
 	 * Short text used by the result table to explain the status.
 	 * @return a human readable summary of the comparison
 	 */

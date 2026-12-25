@@ -2,6 +2,7 @@ package com.mohd.comparetool.controller;
 
 import com.mohd.comparetool.model.CellDifference;
 import com.mohd.comparetool.model.CompareConfiguration;
+import com.mohd.comparetool.model.CompareStatus;
 import com.mohd.comparetool.model.FileComparisonResult;
 import com.mohd.comparetool.model.FolderComparisonResult;
 import com.mohd.comparetool.service.CompareException;
@@ -230,6 +231,50 @@ class ExcelCompareControllerTest {
 			.andExpect(status().is3xxRedirection())
 			.andExpect(redirectedUrl("/excel-compare"))
 			.andExpect(flash().attribute("successMessage", "Configuration was not found."));
+	}
+
+	@Test
+	void compareSelectedFileRefreshesTheStoredComparison() throws Exception {
+		FolderComparisonResult comparison = comparison();
+		MockHttpSession session = new MockHttpSession();
+		session.setAttribute(ExcelCompareController.COMPARISON_SESSION_KEY, comparison);
+		FileComparisonResult refreshed = new FileComparisonResult("sales.xlsx", "sales.xlsx", List.of(), List.of(),
+				false);
+		given(this.compareService.compareFile(SOURCE_FOLDER, TARGET_FOLDER, "sales.xlsx", "sales.xlsx"))
+			.willReturn(refreshed);
+
+		this.mockMvc.perform(post("/excel-compare/details/1/compare").session(session))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrl("/excel-compare/details/1"))
+			.andExpect(flash().attribute("successMessage", "File re-compared: sales.xlsx"));
+
+		FolderComparisonResult stored = (FolderComparisonResult) session
+			.getAttribute(ExcelCompareController.COMPARISON_SESSION_KEY);
+		assertThat(stored.getFiles()).hasSize(2);
+		assertThat(stored.getFiles().get(0)).isSameAs(comparison.getFiles().get(0));
+		assertThat(stored.getFiles().get(1)).isSameAs(refreshed);
+		assertThat(stored.getFiles().get(1).getStatus()).isEqualTo(CompareStatus.MATCH);
+	}
+
+	@Test
+	void compareSelectedFileShowsAnErrorWhenTheFileIsGone() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		session.setAttribute(ExcelCompareController.COMPARISON_SESSION_KEY, comparison());
+		given(this.compareService.compareFile(SOURCE_FOLDER, TARGET_FOLDER, "sales.xlsx", "sales.xlsx"))
+			.willThrow(new CompareException("'sales.xlsx' was not found in the source or the target folder"));
+
+		this.mockMvc.perform(post("/excel-compare/details/1/compare").session(session))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrl("/excel-compare/details/1"))
+			.andExpect(flash().attribute("errorMessage",
+					"'sales.xlsx' was not found in the source or the target folder"));
+	}
+
+	@Test
+	void compareSelectedFileRedirectsWithoutStoredComparison() throws Exception {
+		this.mockMvc.perform(post("/excel-compare/details/0/compare"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrl("/excel-compare"));
 	}
 
 	private FolderComparisonResult comparison() {
