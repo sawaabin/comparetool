@@ -31,13 +31,52 @@
 			</div>
 			<div class="form-footer">
 				<button type="submit" class="btn-primary">Compare all files</button>
+				<button type="submit" class="btn-secondary"
+						th:formaction="@{/excel-compare/configurations}">Save configuration</button>
 				<span class="hint">Supported formats: .xlsx, .xlsm, .xls</span>
 			</div>
 		</form>
 
+		<p class="alert alert--success" th:if="${successMessage}" th:text="${successMessage}">
+			Configuration saved.
+		</p>
+
 		<p class="alert alert--error" th:if="${errorMessage}" th:text="${errorMessage}">
 			Both folders are required.
 		</p>
+	</section>
+
+	<section class="card" th:if="${not #lists.isEmpty(configurations)}">
+		<h2>Saved configurations</h2>
+		<div class="table-wrapper">
+			<table class="result-table">
+				<thead>
+				<tr>
+					<th>Source folder</th>
+					<th>Target folder</th>
+					<th>Saved at</th>
+					<th class="col-details">Action</th>
+				</tr>
+				</thead>
+				<tbody>
+				<tr th:each="configuration : ${configurations}">
+					<td class="file-name" th:text="${configuration.sourceFolder}">C:\reports\source</td>
+					<td class="file-name" th:text="${configuration.targetFolder}">C:\reports\target</td>
+					<td class="muted" th:text="${configuration.savedAtLabel}">25 Dec 2026, 10:15:00</td>
+					<td class="col-details">
+						<a class="link"
+						   th:href="@{/excel-compare/configurations/{configurationId}(configurationId=${configuration.id})}">
+							Use
+						</a>
+						<form class="inline-form" method="post"
+							  th:action="@{/excel-compare/configurations/{configurationId}/delete(configurationId=${configuration.id})}">
+							<button type="submit" class="link-button link-button--danger">Delete</button>
+						</form>
+					</td>
+				</tr>
+				</tbody>
+			</table>
+		</div>
 	</section>
 
 	<section class="card" th:if="${comparison != null}">

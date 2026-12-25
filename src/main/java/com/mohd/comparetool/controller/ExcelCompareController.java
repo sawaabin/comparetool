@@ -3,7 +3,9 @@ package com.mohd.comparetool.controller;
 import com.mohd.comparetool.model.FolderComparisonResult;
 import com.mohd.comparetool.service.CompareException;
 import com.mohd.comparetool.service.CompareService;
+import com.mohd.comparetool.service.ConfigurationService;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,7 +20,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
  * <p>
  * The page offers two text fields (source folder and target folder) and a "Compare all files" button. The comparison
  * result is kept in the HTTP session so the details page can show the cell differences without running the comparison
- * again.
+ * again. The same folder pair can be stored with the "Save configuration" button and re-used later.
  */
 @Controller
 @RequestMapping("/excel-compare")
@@ -36,12 +38,16 @@ public class ExcelCompareController {
 
 	private final CompareService compareService;
 
-	public ExcelCompareController(CompareService compareService) {
+	private final ConfigurationService configurationService;
+
+	public ExcelCompareController(CompareService compareService, ConfigurationService configurationService) {
 		this.compareService = compareService;
+		this.configurationService = configurationService;
 	}
 
 	@GetMapping
 	public String showComparePage(Model model, HttpSession session) {
+		model.addAttribute("configurations", this.configurationService.findAll());
 		if (session.getAttribute(COMPARISON_SESSION_KEY) instanceof FolderComparisonResult comparison) {
 			model.addAttribute("comparison", comparison);
 			if (!model.containsAttribute(SOURCE_FOLDER_ATTRIBUTE)) {
@@ -75,6 +81,53 @@ public class ExcelCompareController {
 		catch (CompareException ex) {
 			session.removeAttribute(COMPARISON_SESSION_KEY);
 			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/excel-compare";
+	}
+
+	@PostMapping("/configurations")
+	public String saveConfiguration(@RequestParam(name = SOURCE_FOLDER_ATTRIBUTE, required = false) String sourceFolder,
+			@RequestParam(name = TARGET_FOLDER_ATTRIBUTE, required = false) String targetFolder,
+			RedirectAttributes redirectAttributes) {
+		String source = (sourceFolder != null) ? sourceFolder.strip() : "";
+		String target = (targetFolder != null) ? targetFolder.strip() : "";
+		redirectAttributes.addFlashAttribute(SOURCE_FOLDER_ATTRIBUTE, source);
+		redirectAttributes.addFlashAttribute(TARGET_FOLDER_ATTRIBUTE, target);
+		if (source.isEmpty() || target.isEmpty()) {
+			redirectAttributes.addFlashAttribute("errorMessage",
+					"Please enter both the source folder and the target folder.");
+			return "redirect:/excel-compare";
+		}
+		try {
+			this.configurationService.save(source, target);
+			redirectAttributes.addFlashAttribute("successMessage", "Configuration saved.");
+		}
+		catch (DataAccessException ex) {
+			redirectAttributes.addFlashAttribute("errorMessage",
+					"Configuration could not be saved: " + ex.getMessage());
+		}
+		return "redirect:/excel-compare";
+	}
+
+	@GetMapping("/configurations/{configurationId}")
+	public String useConfiguration(@PathVariable long configurationId, RedirectAttributes redirectAttributes) {
+		this.configurationService.findById(configurationId).ifPresent(configuration -> {
+			redirectAttributes.addFlashAttribute(SOURCE_FOLDER_ATTRIBUTE, configuration.getSourceFolder());
+			redirectAttributes.addFlashAttribute(TARGET_FOLDER_ATTRIBUTE, configuration.getTargetFolder());
+		});
+		return "redirect:/excel-compare";
+	}
+
+	@PostMapping("/configurations/{configurationId}/delete")
+	public String deleteConfiguration(@PathVariable long configurationId, RedirectAttributes redirectAttributes) {
+		try {
+			boolean deleted = this.configurationService.delete(configurationId);
+			redirectAttributes.addFlashAttribute("successMessage",
+					deleted ? "Configuration deleted." : "Configuration was not found.");
+		}
+		catch (DataAccessException ex) {
+			redirectAttributes.addFlashAttribute("errorMessage",
+					"Configuration could not be deleted: " + ex.getMessage());
 		}
 		return "redirect:/excel-compare";
 	}

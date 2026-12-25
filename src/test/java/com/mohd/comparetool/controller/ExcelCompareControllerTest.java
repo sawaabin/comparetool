@@ -1,10 +1,12 @@
 package com.mohd.comparetool.controller;
 
 import com.mohd.comparetool.model.CellDifference;
+import com.mohd.comparetool.model.CompareConfiguration;
 import com.mohd.comparetool.model.FileComparisonResult;
 import com.mohd.comparetool.model.FolderComparisonResult;
 import com.mohd.comparetool.service.CompareException;
 import com.mohd.comparetool.service.CompareService;
+import com.mohd.comparetool.service.ConfigurationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -15,6 +17,8 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
+
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
@@ -39,6 +43,9 @@ class ExcelCompareControllerTest {
 
 	@MockitoBean
 	private CompareService compareService;
+
+	@MockitoBean
+	private ConfigurationService configurationService;
 
 	@Test
 	void rootRedirectsToComparePage() throws Exception {
@@ -146,7 +153,87 @@ class ExcelCompareControllerTest {
 			.andExpect(redirectedUrl("/excel-compare"));
 	}
 
+	@Test
+	void saveConfigurationStoresFoldersAndShowsSuccessMessage() throws Exception {
+		given(this.configurationService.save(SOURCE_FOLDER, TARGET_FOLDER))
+			.willReturn(CompareConfiguration.of(SOURCE_FOLDER, TARGET_FOLDER));
+
+		this.mockMvc
+			.perform(post("/excel-compare/configurations").param("sourceFolder", SOURCE_FOLDER)
+				.param("targetFolder", TARGET_FOLDER))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrl("/excel-compare"))
+			.andExpect(flash().attribute("successMessage", "Configuration saved."))
+			.andExpect(flash().attribute("sourceFolder", SOURCE_FOLDER))
+			.andExpect(flash().attribute("targetFolder", TARGET_FOLDER));
+	}
+
+	@Test
+	void saveConfigurationRequiresBothFolderFields() throws Exception {
+		this.mockMvc
+			.perform(post("/excel-compare/configurations").param("sourceFolder", " ").param("targetFolder", ""))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrl("/excel-compare"))
+			.andExpect(flash().attribute("errorMessage",
+					"Please enter both the source folder and the target folder."));
+
+		verifyNoInteractions(this.configurationService);
+	}
+
+	@Test
+	void showComparePageListsSavedConfigurations() throws Exception {
+		CompareConfiguration configuration = new CompareConfiguration(7L, SOURCE_FOLDER, TARGET_FOLDER,
+				LocalDateTime.of(2026, 12, 25, 9, 30));
+		given(this.configurationService.findAll()).willReturn(List.of(configuration));
+
+		this.mockMvc.perform(get("/excel-compare"))
+			.andExpect(status().isOk())
+			.andExpect(model().attribute("configurations", List.of(configuration)));
+	}
+
+	@Test
+	void useConfigurationFillsTheFormWithTheSavedFolders() throws Exception {
+		given(this.configurationService.findById(7L))
+			.willReturn(Optional.of(CompareConfiguration.of(SOURCE_FOLDER, TARGET_FOLDER)));
+
+		this.mockMvc.perform(get("/excel-compare/configurations/7"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrl("/excel-compare"))
+			.andExpect(flash().attribute("sourceFolder", SOURCE_FOLDER))
+			.andExpect(flash().attribute("targetFolder", TARGET_FOLDER));
+	}
+
+	@Test
+	void useConfigurationRedirectsWhenTheConfigurationIsUnknown() throws Exception {
+		given(this.configurationService.findById(99L)).willReturn(Optional.empty());
+
+		this.mockMvc.perform(get("/excel-compare/configurations/99"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrl("/excel-compare"));
+	}
+
+	@Test
+	void deleteConfigurationRedirectsWithSuccessMessage() throws Exception {
+		given(this.configurationService.delete(7L)).willReturn(true);
+
+		this.mockMvc.perform(post("/excel-compare/configurations/7/delete"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrl("/excel-compare"))
+			.andExpect(flash().attribute("successMessage", "Configuration deleted."));
+	}
+
+	@Test
+	void deleteConfigurationReportsAnUnknownConfiguration() throws Exception {
+		given(this.configurationService.delete(99L)).willReturn(false);
+
+		this.mockMvc.perform(post("/excel-compare/configurations/99/delete"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrl("/excel-compare"))
+			.andExpect(flash().attribute("successMessage", "Configuration was not found."));
+	}
+
 	private FolderComparisonResult comparison() {
+
 		FileComparisonResult match = new FileComparisonResult("same.xlsx", "same.xlsx", List.of(), List.of(), false);
 		FileComparisonResult mismatch = new FileComparisonResult("sales.xlsx", "sales.xlsx",
 				List.of(new CellDifference("Sheet1", 2, "B", "120.5", "99")), List.of(), false);

@@ -35,6 +35,10 @@
 			</div>
 		</dl>
 
+		<p class="alert alert--info" th:if="${file.pairingNote}" th:text="${file.pairingNote}">
+			Files were paired by name ignoring numbers: 'customer.xlsx' with 'customer_99293_0.xlsx'
+		</p>
+
 		<ul class="notes" th:unless="${#lists.isEmpty(file.notes)}">
 			<li th:each="note : ${file.notes}" th:text="${note}">
 				Sheet 'Summary' is missing in the target workbook

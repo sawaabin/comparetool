@@ -1,5 +1,7 @@
 package com.mohd.comparetool.controller;
 
+import com.mohd.comparetool.model.CompareConfiguration;
+import com.mohd.comparetool.repository.CompareConfigurationRepository;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -18,7 +20,9 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -34,6 +38,9 @@ class ExcelComparePageRenderTest {
 
 	@Autowired
 	private MockMvc mockMvc;
+
+	@Autowired
+	private CompareConfigurationRepository configurationRepository;
 
 	@TempDir
 	Path sourceFolder;
@@ -82,7 +89,53 @@ class ExcelComparePageRenderTest {
 			.andExpect(content().string(containsString(".result-table")));
 	}
 
+	@Test
+	void saveConfigurationButtonPersistsTheFoldersAndListsThemOnThePage() throws Exception {
+		String source = this.sourceFolder.toString();
+		String target = this.targetFolder.toString();
+
+		MvcResult saveResult = this.mockMvc
+			.perform(post("/excel-compare/configurations").param("sourceFolder", source).param("targetFolder", target))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrl("/excel-compare"))
+			.andReturn();
+
+		assertThat(this.configurationRepository.findBySourceFolderAndTargetFolder(source, target)).isPresent();
+
+		MockHttpSession session = (MockHttpSession) saveResult.getRequest().getSession(false);
+
+		this.mockMvc.perform(get("/excel-compare").session(session))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("Configuration saved.")))
+			.andExpect(content().string(containsString("Saved configurations")))
+			.andExpect(content().string(containsString("Save configuration")))
+			.andExpect(content().string(containsString("/excel-compare/configurations/")))
+			.andExpect(content().string(containsString("/delete")))
+			.andExpect(content().string(containsString("link-button--danger")));
+	}
+
+	@Test
+	void deleteConfigurationButtonRemovesTheSavedRow() throws Exception {
+		CompareConfiguration saved = this.configurationRepository
+			.save(CompareConfiguration.of("C:\\delete-source", "C:\\delete-target"));
+
+		MvcResult deleteResult = this.mockMvc
+			.perform(post("/excel-compare/configurations/" + saved.getId() + "/delete"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(redirectedUrl("/excel-compare"))
+			.andReturn();
+
+		assertThat(this.configurationRepository.findById(saved.getId())).isEmpty();
+
+		MockHttpSession session = (MockHttpSession) deleteResult.getRequest().getSession(false);
+
+		this.mockMvc.perform(get("/excel-compare").session(session))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("Configuration deleted.")));
+	}
+
 	private void writeWorkbook(Path file, Object[][] values) throws IOException {
+
 		try (Workbook workbook = new XSSFWorkbook(); OutputStream outputStream = Files.newOutputStream(file)) {
 			Sheet sheet = workbook.createSheet("Data");
 			for (int rowIndex = 0; rowIndex < values.length; rowIndex++) {

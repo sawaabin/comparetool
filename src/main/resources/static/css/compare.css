@@ -185,6 +185,18 @@ body {
 	border: 1px solid rgba(146, 64, 14, 0.22);
 }
 
+.alert--success {
+	color: var(--match-ink);
+	background: var(--match-bg);
+	border: 1px solid rgba(22, 101, 52, 0.25);
+}
+
+.alert--info {
+	color: #1e3a8a;
+	background: #e0ecff;
+	border: 1px solid rgba(37, 99, 235, 0.25);
+}
+
 .result-header,
 .detail-header {
 	display: flex;
@@ -295,7 +307,30 @@ body {
 }
 
 .col-details {
-	width: 130px;
+	width: 180px;
+}
+
+.inline-form {
+	display: inline-block;
+	margin: 0 0 0 14px;
+}
+
+.link-button {
+	padding: 0;
+	font-family: inherit;
+	font-size: inherit;
+	font-weight: 600;
+	background: none;
+	border: none;
+	cursor: pointer;
+}
+
+.link-button--danger {
+	color: var(--mismatch-ink);
+}
+
+.link-button:hover {
+	text-decoration: underline;
 }
 
 .file-name,

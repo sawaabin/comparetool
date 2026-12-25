@@ -23,22 +23,25 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
  * Default {@link CompareService} implementation based on Apache POI.
  * <p>
- * Files are paired by name (case insensitive). For every pair the service walks the sheets from the first to the last
- * sheet, then every row and finally every cell of that row, so a file is compared completely cell by cell instead of
- * stopping at the first mismatch.
+ * Files are paired by their name <strong>ignoring numbers</strong>: {@code customer.xlsx} is compared with
+ * {@code customer_99293_0.xlsx}, because both reduce to the same alphabetical key {@code customer}. Files that share a
+ * key are paired in alphabetical order. For every pair the service walks the sheets from the first to the last sheet,
+ * then every row and finally every cell of that row, so a file is compared completely cell by cell instead of stopping
+ * at the first mismatch.
  */
 @Service
 public class CompareServiceImpl implements CompareService {
@@ -54,6 +57,12 @@ public class CompareServiceImpl implements CompareService {
 	 */
 	private static final Set<String> EXCEL_EXTENSIONS = Set.of("xls", "xlsx", "xlsm");
 
+	private static final Pattern DIGITS = Pattern.compile("\\d+");
+
+	private static final Pattern SEPARATORS = Pattern.compile("[_\\-.\\s]+");
+
+	private static final Pattern EDGE_SEPARATORS = Pattern.compile("^_+|_+$");
+
 	private static final Logger log = LoggerFactory.getLogger(CompareServiceImpl.class);
 
 	@Override
@@ -61,26 +70,27 @@ public class CompareServiceImpl implements CompareService {
 		Path sourceDirectory = toDirectory(sourceFolder, "Source");
 		Path targetDirectory = toDirectory(targetFolder, "Target");
 
-		Map<String, Path> sourceFiles = listExcelFiles(sourceDirectory);
-		Map<String, Path> targetFiles = listExcelFiles(targetDirectory);
+		Map<String, List<Path>> sourceFiles = groupExcelFiles(sourceDirectory);
+		Map<String, List<Path>> targetFiles = groupExcelFiles(targetDirectory);
 
 		Set<String> fileKeys = new TreeSet<>();
 		fileKeys.addAll(sourceFiles.keySet());
 		fileKeys.addAll(targetFiles.keySet());
 
-		List<FileComparisonResult> results = new ArrayList<>(fileKeys.size());
+		List<FileComparisonResult> results = new ArrayList<>();
 		for (String fileKey : fileKeys) {
-			Path sourceFile = sourceFiles.get(fileKey);
-			Path targetFile = targetFiles.get(fileKey);
-			if (sourceFile != null && targetFile != null) {
-				results.add(compareFiles(sourceFile, targetFile));
+			List<Path> sources = sourceFiles.getOrDefault(fileKey, List.of());
+			List<Path> targets = targetFiles.getOrDefault(fileKey, List.of());
+			int pairedFiles = Math.min(sources.size(), targets.size());
+			for (int fileIndex = 0; fileIndex < pairedFiles; fileIndex++) {
+				results.add(compareFiles(sources.get(fileIndex), targets.get(fileIndex)));
 			}
-			else if (sourceFile != null) {
-				results.add(new FileComparisonResult(fileName(sourceFile), null, List.of(),
+			for (int fileIndex = pairedFiles; fileIndex < sources.size(); fileIndex++) {
+				results.add(new FileComparisonResult(fileName(sources.get(fileIndex)), null, List.of(),
 						List.of("File is missing in the target folder"), false));
 			}
-			else {
-				results.add(new FileComparisonResult(null, fileName(targetFile), List.of(),
+			for (int fileIndex = pairedFiles; fileIndex < targets.size(); fileIndex++) {
+				results.add(new FileComparisonResult(null, fileName(targets.get(fileIndex)), List.of(),
 						List.of("File is missing in the source folder"), false));
 			}
 		}
@@ -98,6 +108,10 @@ public class CompareServiceImpl implements CompareService {
 		List<CellDifference> differences = new ArrayList<>();
 		List<String> notes = new ArrayList<>();
 		DifferenceCollector collector = new DifferenceCollector(differences);
+		String sourceName = fileName(sourceFile);
+		String targetName = fileName(targetFile);
+		String pairingNote = (sourceName.equalsIgnoreCase(targetName)) ? null
+				: "Files were paired by name ignoring numbers: '" + sourceName + "' with '" + targetName + "'";
 		try (Workbook sourceWorkbook = openWorkbook(sourceFile);
 				Workbook targetWorkbook = openWorkbook(targetFile)) {
 			DataFormatter formatter = new DataFormatter(Locale.US);
@@ -126,7 +140,7 @@ public class CompareServiceImpl implements CompareService {
 			log.warn("Could not compare '{}' with '{}'", sourceFile, targetFile, ex);
 			notes.add("File could not be read: " + ex.getMessage());
 		}
-		return new FileComparisonResult(fileName(sourceFile), fileName(targetFile), differences, notes,
+		return new FileComparisonResult(sourceName, targetName, differences, notes, pairingNote,
 				collector.isFull());
 	}
 
@@ -217,16 +231,36 @@ public class CompareServiceImpl implements CompareService {
 		return directory.toAbsolutePath().normalize();
 	}
 
-	private Map<String, Path> listExcelFiles(Path directory) {
+	private Map<String, List<Path>> groupExcelFiles(Path directory) {
 		try (Stream<Path> files = Files.list(directory)) {
 			return files.filter(Files::isRegularFile)
 				.filter(this::isExcelFile)
-				.collect(Collectors.toMap(file -> file.getFileName().toString().toLowerCase(Locale.ROOT),
-						Function.identity(), (first, second) -> first, TreeMap::new));
+				.sorted(Comparator.comparing(this::fileName, String.CASE_INSENSITIVE_ORDER))
+				.collect(Collectors.groupingBy(file -> comparisonKey(fileName(file)), TreeMap::new,
+						Collectors.toList()));
 		}
 		catch (IOException ex) {
 			throw new CompareException("Unable to read the content of folder: " + directory, ex);
 		}
+	}
+
+	/**
+	 * Builds the key that is used to pair files of both folders. Numbers, the file extension and separator variants are
+	 * removed, so {@code customer.xlsx} and {@code customer_99293_0.xlsx} share the key {@code customer}.
+	 * @param fileName name of the workbook including its extension
+	 * @return the alphabetical comparison key of the file
+	 */
+	private String comparisonKey(String fileName) {
+		String baseName = fileName;
+		int extensionSeparator = baseName.lastIndexOf('.');
+		if (extensionSeparator > -1) {
+			baseName = baseName.substring(0, extensionSeparator);
+		}
+		String lowerCaseName = baseName.toLowerCase(Locale.ROOT);
+		String withoutDigits = DIGITS.matcher(lowerCaseName).replaceAll("");
+		String withoutSeparators = SEPARATORS.matcher(withoutDigits).replaceAll("_");
+		String key = EDGE_SEPARATORS.matcher(withoutSeparators).replaceAll("");
+		return key.isBlank() ? lowerCaseName : key;
 	}
 
 	private boolean isExcelFile(Path file) {

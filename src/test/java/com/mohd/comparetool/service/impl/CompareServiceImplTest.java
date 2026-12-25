@@ -133,6 +133,65 @@ class CompareServiceImplTest {
 	}
 
 	@Test
+	void compareFoldersPairsFilesWhoseNamesDifferOnlyByNumbers() throws IOException {
+		writeWorkbook(this.sourceFolder, "customer.xlsx", "Data", new Object[][] { { "Name" }, { "Alice" } });
+		writeWorkbook(this.targetFolder, "customer_99293_0.xlsx", "Data",
+				new Object[][] { { "Name" }, { "Alice" } });
+
+		FolderComparisonResult result = this.compareService.compareFolders(this.sourceFolder.toString(),
+				this.targetFolder.toString());
+
+		assertThat(result.getFiles()).hasSize(1);
+		FileComparisonResult file = result.getFiles().get(0);
+		assertThat(file.getSourceFileName()).isEqualTo("customer.xlsx");
+		assertThat(file.getTargetFileName()).isEqualTo("customer_99293_0.xlsx");
+		assertThat(file.getStatus()).isEqualTo(CompareStatus.MATCH);
+		assertThat(file.getPairingNote()).isEqualTo(
+				"Files were paired by name ignoring numbers: 'customer.xlsx' with 'customer_99293_0.xlsx'");
+	}
+
+	@Test
+	void compareFoldersComparesDifferentlyNamedPairsCellByCell() throws IOException {
+		writeWorkbook(this.sourceFolder, "customer.xlsx", "Data", new Object[][] { { "Name" }, { "Alice" } });
+		writeWorkbook(this.targetFolder, "Customer-2024_0001.xlsx", "Data", new Object[][] { { "Name" }, { "Bob" } });
+
+		FileComparisonResult file = this.compareService
+			.compareFolders(this.sourceFolder.toString(), this.targetFolder.toString())
+			.getFiles()
+			.get(0);
+
+		assertThat(file.getStatus()).isEqualTo(CompareStatus.MISMATCH);
+		assertThat(file.getDifferenceCount()).isEqualTo(1);
+		assertThat(file.getDifferences().get(0).getRowNumber()).isEqualTo(2);
+		assertThat(file.getDifferences().get(0).getColumn()).isEqualTo("A");
+		assertThat(file.getDifferences().get(0).getSourceValue()).isEqualTo("Alice");
+		assertThat(file.getDifferences().get(0).getTargetValue()).isEqualTo("Bob");
+		assertThat(file.getPairingNote()).contains("ignoring numbers");
+	}
+
+	@Test
+	void compareFoldersPairsFilesWithTheSameKeyInAlphabeticalOrder() throws IOException {
+		writeWorkbook(this.sourceFolder, "report.xlsx", "Data", new Object[][] { { "first" } });
+		writeWorkbook(this.sourceFolder, "report_2.xlsx", "Data", new Object[][] { { "second" } });
+		writeWorkbook(this.targetFolder, "report_1.xlsx", "Data", new Object[][] { { "first" } });
+
+		FolderComparisonResult result = this.compareService.compareFolders(this.sourceFolder.toString(),
+				this.targetFolder.toString());
+
+		assertThat(result.getFiles()).hasSize(2);
+
+		FileComparisonResult paired = result.getFiles().get(0);
+		assertThat(paired.getSourceFileName()).isEqualTo("report.xlsx");
+		assertThat(paired.getTargetFileName()).isEqualTo("report_1.xlsx");
+		assertThat(paired.getStatus()).isEqualTo(CompareStatus.MATCH);
+
+		FileComparisonResult unpaired = result.getFiles().get(1);
+		assertThat(unpaired.getSourceFileName()).isEqualTo("report_2.xlsx");
+		assertThat(unpaired.getTargetFileName()).isNull();
+		assertThat(unpaired.getNotes()).containsExactly("File is missing in the target folder");
+	}
+
+	@Test
 	void compareFoldersIgnoresNonExcelFilesAndExcelLockFiles() throws IOException {
 		Files.writeString(this.sourceFolder.resolve("notes.txt"), "not a workbook");
 		Files.writeString(this.targetFolder.resolve("notes.txt"), "not a workbook");

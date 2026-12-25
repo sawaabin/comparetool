@@ -7,6 +7,9 @@ import java.util.List;
 /**
  * Comparison outcome of one workbook. A workbook is identified by its file name; when it only exists in one of the
  * two folders, the name of the missing side stays {@code null}.
+ * <p>
+ * Workbooks are paired by name ignoring numbers, so the source file name can differ from the target file name. In that
+ * case {@link #getPairingNote()} explains how the two files were matched.
  */
 @Getter
 public class FileComparisonResult {
@@ -19,14 +22,22 @@ public class FileComparisonResult {
 
 	private final List<String> notes;
 
+	private final String pairingNote;
+
 	private final boolean detailsTruncated;
 
 	public FileComparisonResult(String sourceFileName, String targetFileName, List<CellDifference> differences,
 			List<String> notes, boolean detailsTruncated) {
+		this(sourceFileName, targetFileName, differences, notes, null, detailsTruncated);
+	}
+
+	public FileComparisonResult(String sourceFileName, String targetFileName, List<CellDifference> differences,
+			List<String> notes, String pairingNote, boolean detailsTruncated) {
 		this.sourceFileName = sourceFileName;
 		this.targetFileName = targetFileName;
 		this.differences = List.copyOf(differences);
 		this.notes = List.copyOf(notes);
+		this.pairingNote = pairingNote;
 		this.detailsTruncated = detailsTruncated;
 	}
 
