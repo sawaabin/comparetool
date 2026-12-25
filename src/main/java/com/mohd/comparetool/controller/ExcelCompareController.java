@@ -5,6 +5,7 @@ import com.mohd.comparetool.model.FolderComparisonResult;
 import com.mohd.comparetool.service.CompareException;
 import com.mohd.comparetool.service.CompareService;
 import com.mohd.comparetool.service.ConfigurationService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Controller;
@@ -51,9 +52,11 @@ public class ExcelCompareController {
 	}
 
 	@GetMapping
-	public String showComparePage(Model model, HttpSession session) {
+	public String showComparePage(Model model, HttpServletRequest request) {
 		model.addAttribute("configurations", this.configurationService.findAll());
-		if (session.getAttribute(COMPARISON_SESSION_KEY) instanceof FolderComparisonResult comparison) {
+		HttpSession session = request.getSession(false);
+		if (session != null
+				&& session.getAttribute(COMPARISON_SESSION_KEY) instanceof FolderComparisonResult comparison) {
 			model.addAttribute("comparison", comparison);
 			if (!model.containsAttribute(SOURCE_FOLDER_ATTRIBUTE)) {
 				model.addAttribute(SOURCE_FOLDER_ATTRIBUTE, comparison.getSourceFolder());

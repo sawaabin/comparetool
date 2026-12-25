@@ -72,17 +72,27 @@ class ExcelComparePageRenderTest {
 			.andExpect(content().string(containsString("same.xlsx")))
 			.andExpect(content().string(containsString("Row differences")))
 			.andExpect(content().string(containsString("Cell differences")))
+			.andExpect(content().string(containsString("brand-logo")))
+			.andExpect(content().string(containsString("/images/logo.svg")))
 			.andExpect(content().string(containsString("badge--match")))
 			.andExpect(content().string(containsString("badge--mismatch")))
 			.andExpect(content().string(containsString("/excel-compare/details/0")));
 
 		this.mockMvc.perform(get("/excel-compare/details/0").session(session))
 			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("brand-logo")))
 			.andExpect(content().string(containsString("Cell differences")))
 			.andExpect(content().string(containsString("Row differences")))
 			.andExpect(content().string(containsString("North")))
 			.andExpect(content().string(containsString("South")))
 			.andExpect(content().string(containsString("Back to comparison")));
+	}
+
+	@Test
+	void logoIsServed() throws Exception {
+		this.mockMvc.perform(get("/images/logo.svg"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("<svg")));
 	}
 
 	@Test
