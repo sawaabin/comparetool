@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<div class="progress-overlay" id="compareProgress" th:fragment="progressDialog" role="dialog" aria-modal="true"
+	 aria-labelledby="compareProgressTitle" hidden>
+	<div class="progress-dialog">
+		<p class="eyebrow">Comparison in progress</p>
+		<h2 class="progress-dialog__title" id="compareProgressTitle">Comparing files</h2>
+		<div class="progress-track" id="compareProgressTrack" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+			 aria-valuenow="0">
+			<div class="progress-bar" id="compareProgressBar"></div>
+		</div>
+		<div class="progress-meta">
+			<span class="progress-file" id="compareProgressFile">Preparing the list of files&hellip;</span>
+			<span class="progress-percent" id="compareProgressPercent">0%</span>
+		</div>
+		<p class="progress-note" id="compareProgressNote" aria-live="polite"></p>
+		<p class="alert alert--error" id="compareProgressError" hidden></p>
+		<div class="progress-actions">
+			<button type="button" class="btn-secondary" id="compareProgressClose" hidden>Close</button>
+		</div>
+	</div>
+</div>
+
+</body>
+</html>
