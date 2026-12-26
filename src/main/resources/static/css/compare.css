@@ -109,6 +109,34 @@ body {
 	background: #e0ecff;
 }
 
+.site-nav__form {
+	display: flex;
+	margin: 0;
+}
+
+.site-nav__button {
+	padding: 8px 14px;
+	font-family: inherit;
+	font-size: 0.9rem;
+	font-weight: 600;
+	color: var(--mismatch-ink);
+	background: var(--mismatch-bg);
+	border: 1px solid rgba(185, 28, 28, 0.25);
+	border-radius: 999px;
+	cursor: pointer;
+	transition: background 120ms ease, color 120ms ease;
+}
+
+.site-nav__button:hover {
+	color: #ffffff;
+	background: var(--mismatch-ink);
+}
+
+.site-nav__button:disabled {
+	cursor: progress;
+	opacity: 0.7;
+}
+
 .hero {
 	max-width: 800px;
 	padding: 34px 4px 0;
@@ -382,7 +410,8 @@ body {
 }
 
 .btn-primary,
-.btn-secondary {
+.btn-secondary,
+.btn-danger {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -418,6 +447,18 @@ body {
 .btn-secondary:hover {
 	color: var(--ink);
 	background: #eef2f9;
+}
+
+.btn-danger {
+	color: #ffffff;
+	background: linear-gradient(135deg, var(--mismatch-ink) 0%, #7f1d1d 100%);
+	border: none;
+	box-shadow: 0 12px 24px -14px rgba(185, 28, 28, 0.9);
+}
+
+.btn-danger:hover {
+	transform: translateY(-1px);
+	box-shadow: 0 16px 28px -14px rgba(185, 28, 28, 0.95);
 }
 
 .alert {
@@ -791,6 +832,49 @@ body {
 	font-size: 0.85rem;
 }
 
+.confirm-dialog__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	margin-bottom: 14px;
+	font-size: 1.1rem;
+	font-weight: 700;
+	color: var(--mismatch-ink);
+	background: var(--mismatch-bg);
+	border-radius: 50%;
+}
+
+.confirm-dialog__title {
+	margin: 0 0 10px;
+	font-size: 1.18rem;
+	letter-spacing: -0.01em;
+}
+
+.confirm-dialog__text {
+	margin: 0;
+	font-size: 0.92rem;
+	color: var(--ink-soft);
+}
+
+.confirm-dialog__hint {
+	margin: 16px 0 0;
+	padding: 10px 14px;
+	font-size: 0.84rem;
+	color: var(--warning-ink);
+	background: var(--warning-bg);
+	border-radius: 10px;
+}
+
+.confirm-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 12px;
+	margin-top: 22px;
+}
+
 #comparison-result {
 	/* Keeps the sticky site header from covering the headline when the page scrolls to the result. */
 	scroll-margin-top: 84px;
@@ -814,6 +898,10 @@ body {
 	}
 
 	.site-nav a {
+		padding: 8px 12px;
+	}
+
+	.site-nav__button {
 		padding: 8px 12px;
 	}
 

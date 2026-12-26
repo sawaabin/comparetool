@@ -102,6 +102,8 @@ class ExcelComparePageRenderTest {
 			.andExpect(content().string(containsString("/images/sawaab-logo.svg")))
 			.andExpect(content().string(containsString("href=\"/about\"")))
 			.andExpect(content().string(containsString("href=\"/tools\"")))
+			.andExpect(content().string(containsString("/actuator/shutdown")))
+			.andExpect(content().string(containsString(">Shutdown<")))
 			.andExpect(content().string(containsString("Open Excel Compare")))
 			.andExpect(content().string(containsString("href=\"/excel-compare\"")));
 	}
@@ -140,7 +142,9 @@ class ExcelComparePageRenderTest {
 	void stylesheetIsServed() throws Exception {
 		this.mockMvc.perform(get("/css/compare.css"))
 			.andExpect(status().isOk())
-			.andExpect(content().string(containsString(".result-table")));
+			.andExpect(content().string(containsString(".result-table")))
+			.andExpect(content().string(containsString(".confirm-actions")))
+			.andExpect(content().string(containsString(".btn-danger")));
 	}
 
 	@Test
@@ -255,6 +259,14 @@ class ExcelComparePageRenderTest {
 		this.mockMvc.perform(get("/js/compare-progress.js"))
 			.andExpect(status().isOk())
 			.andExpect(content().string(containsString("compareProgress")));
+	}
+
+	@Test
+	void shutdownScriptIsServed() throws Exception {
+		this.mockMvc.perform(get("/js/app-shutdown.js"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("data-shutdown-form")))
+			.andExpect(content().string(containsString("Stop the application?")));
 	}
 
 	@Test

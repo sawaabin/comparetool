@@ -50,6 +50,7 @@ is highlighted.
 | Details link | Every row links to the differing cells of that pair |
 | Re-compare one file | *Compare file* re-reads only the selected pair after a workbook was fixed |
 | Progress popup | Both buttons show a modal progress bar with the file that is currently compared and the percentage of completion |
+| Shutdown button | Stops the application from the site menu after a confirmation dialog, via the actuator shutdown endpoint on `127.0.0.1:8081` (only from the machine that runs the application) |
 | Saved configurations | Save, reuse (*Use*) and delete (*Delete*) folder pairs; duplicates are stored once |
 | Robust errors | Missing folders, unreadable workbooks and structural differences are reported, never thrown at the user |
 
@@ -61,6 +62,7 @@ is highlighted.
 | Framework | Spring Boot 4.2.1 — Spring Framework 7.1.1, Spring MVC, Thymeleaf 3.1.7 |
 | Persistence | Spring Data JDBC, H2 2.5.252 (file mode), `schema.sql` |
 | Excel | Apache POI 5.2.5 (`poi-ooxml`, pinned via `poi.version`) |
+| Operations | Spring Boot Actuator — `/actuator/health` and a local-only `/actuator/shutdown` on management port 8081 |
 | Helpers | Lombok 1.18.48 |
 | Build | Maven wrapper (`mvnw` / `mvnw.cmd`) |
 | Tests | JUnit 6, AssertJ, Mockito, `@WebMvcTest`, `@SpringBootTest` + MockMvc |
@@ -115,6 +117,11 @@ Then open <http://localhost:8080>:
 
 5. **Errors** — empty fields, non-existing folders and unreadable workbooks are answered with a red alert on the
    page instead of a server error.
+
+6. **Shutdown** — the **Shutdown** button in the site header opens a confirmation dialog (*Cancel* / *Stop application*),
+   then posts to the actuator shutdown endpoint on `127.0.0.1:8081` and waits until the application stops answering.
+   It only works while the page is open on the machine that runs the application; running comparisons are interrupted
+   and the session result is lost.
 
 ## How the comparison works
 
@@ -185,13 +192,17 @@ compares just that pair. The refreshed result replaces only that row of the sess
 | `GET` | `/excel-compare/details/{fileIndex}` | cell differences of one file pair |
 | `POST` | `/excel-compare/details/{fileIndex}/compare` | re-compares that single file pair |
 | `POST` | `/excel-compare/details/{fileIndex}/compare/async` | re-compares that pair as a background job, returns `{"jobId": "…"}` |
-| `GET` | `/css/compare.css`, `/js/compare-progress.js`, `/images/*.svg` | static resources |
+| `GET` | `/css/compare.css`, `/js/compare-progress.js`, `/js/app-shutdown.js`, `/images/*.svg` | static resources |
 | `GET` | `/h2-console` | H2 web console (development aid) |
+| `GET` | `http://127.0.0.1:8081/actuator/health` | actuator health check (management server, loopback only) |
+| `POST` | `http://127.0.0.1:8081/actuator/shutdown` | stops the application (management server, loopback only, POST only) |
 
 All forms use POST/Redirect/GET; results and errors are shown through flash attributes. The asynchronous endpoints
 are used by the progress popup (`static/js/compare-progress.js`): the form is posted with `fetch`, the returned job id
 is polled until the comparison finished, and the finished job stores its result in the HTTP session before the page
 navigates to the `redirectUrl`. When JavaScript is not available the forms fall back to the synchronous endpoints.
+The shutdown button (`static/js/app-shutdown.js`) posts to the actuator endpoint on the separate management server and
+polls the application until it no longer answers, so the user sees a clear *Application stopped* confirmation.
 
 ## Project structure
 
@@ -203,7 +214,8 @@ comparetool/
 │   ├── ComparetoolApplication.java      entry point, creates ./data before start-up
 │   ├── controller/
 │   │   ├── HomeController.java          /, /about, /tools
-│   │   └── ExcelCompareController.java  compare (sync + async), progress, configurations, details
+│   │   ├── ExcelCompareController.java  compare (sync + async), progress, configurations, details
+│   │   └── ShutdownLinkAdvice.java      exposes the local actuator shutdown URL to every page
 │   ├── model/
 │   │   ├── CellDifference.java          one differing cell
 │   │   ├── CompareConfiguration.java    saved source/target pair (@Table)
@@ -225,10 +237,11 @@ comparetool/
 │           ├── CompareServiceImpl.java        POI comparison, pairing, re-compare
 │           └── ConfigurationServiceImpl.java  persistence of folder pairs
 ├── src/main/resources/
-│   ├── application.yaml                 datasource, SQL init, H2 console
+│   ├── application.yaml                 datasource, SQL init, H2 console, local-only actuator shutdown
 │   ├── schema.sql                       compare_configuration table
-│   ├── static/css/compare.css           styling of all pages (incl. progress popup)
+│   ├── static/css/compare.css           styling of all pages (incl. progress popup and menu)
 │   ├── static/js/compare-progress.js    async submit + polling of the progress popup
+│   ├── static/js/app-shutdown.js        confirm + poll of the shutdown button
 │   ├── static/images/sawaab-logo.svg    site logo (header, favicon, homepage, about)
 │   ├── static/images/logo.svg           Excel Compare tool icon
 │   └── templates/
@@ -265,6 +278,18 @@ spring:
     console:
       enabled: true
       path: /h2-console
+management:
+  # The shutdown endpoint runs on its own server that is bound to loopback, so it cannot be reached from the network.
+  server:
+    port: 8081
+    address: 127.0.0.1
+  endpoints:
+    web:
+      exposure:
+        include: health,shutdown
+  endpoint:
+    shutdown:
+      access: unrestricted
 ```
 
 | Setting | Meaning |
@@ -272,6 +297,9 @@ spring:
 | `spring.datasource.url` | H2 file database; relative to the working directory (`data/` is created by the application) |
 | `spring.sql.init.mode=always` | `schema.sql` runs on every start; the DDL is idempotent (`IF NOT EXISTS`) |
 | `spring.h2.console` | Console at `/h2-console` — JDBC URL `jdbc:h2:file:./data/appdb`, user `sa`, empty password (development aid) |
+| `management.server.port` / `management.server.address` | Separates the actuator endpoints onto `127.0.0.1:8081`, so `/actuator/shutdown` is not reachable over the network |
+| `management.endpoints.web.exposure.include` | Exposes only `health` and `shutdown` (the default exposure is `health` alone) |
+| `management.endpoint.shutdown.access` | The shutdown endpoint is disabled by default (`Access.NONE`); `unrestricted` enables it |
 
 Frequent overrides:
 
@@ -363,10 +391,11 @@ Behaviour of the generated scripts:
 | `CompareJobServiceImplTest` | 5 | background jobs: folder/file result, job state, error handling, discard |
 | `ConfigurationServiceImplTest` | 8 | persistence, trimming, duplicate handling, delete, validation |
 | `ExcelCompareControllerTest` | 31 | home/about/tools views, redirects, flash messages, session handling, form endpoints, async start and progress endpoints (mocked services) |
-| `ExcelComparePageRenderTest` | 12 | real Thymeleaf rendering: homepage, about, tools, result table, details page, save/delete configuration, re-compare, progress popup and script, async comparison |
+| `ExcelComparePageRenderTest` | 13 | real Thymeleaf rendering: homepage, about, tools, result table, details page, save/delete configuration, re-compare, progress popup and script, shutdown button and script, async comparison |
+| `ShutdownEndpointTest` | 2 | actuator health is exposed and `/actuator/shutdown` is exposed as POST-only (405 on GET, never invoked) |
 | `ComparetoolApplicationTests` | 1 | application context |
 
-**76 tests in total.** They run against `src/test/resources/application.yaml`
+**79 tests in total.** They run against `src/test/resources/application.yaml`
 (`jdbc:h2:mem:comparetool-test`), so the developer database below `data/` is never touched.
 
 ## Creator and contributing
@@ -388,7 +417,14 @@ Behaviour of the generated scripts:
 - The progress popup requires JavaScript; without it both buttons post to the synchronous endpoints and the page
   reloads once the comparison is finished.
 - After updating the application restart it before checking the pages: Thymeleaf caches the parsed templates, so a
-  running instance keeps serving the old page. The script and stylesheet URLs are versioned (`?v=4`) so a browser
+  running instance keeps serving the old page. The script and stylesheet URLs are versioned (`?v=…`) so a browser
   cannot keep an outdated copy.
 - The last comparison result lives in the HTTP session (lost on restart); saved configurations are persisted in
   H2. Each browser session keeps its own result, so several users can work independently.
+- The **Shutdown** button stops the whole process through `/actuator/shutdown`. The actuator runs on its own
+  management server bound to `127.0.0.1:8081`, so the button only works from the machine that runs the application —
+  open the UI via `localhost` or `127.0.0.1`. Running comparisons are interrupted and the session result is discarded.
+- Port `8081` must be free; if it is already taken the application cannot start. Change `management.server.port`
+  (and restart) if you need another port — the menu button follows the configured port automatically.
+- Anyone who is logged in on the application machine can stop the process; remote machines cannot reach the
+  management endpoint. Do not expose a management port through a reverse proxy.

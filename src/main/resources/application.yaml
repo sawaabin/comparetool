@@ -13,4 +13,16 @@ spring:
     console:
       enabled: true
       path: /h2-console
+management:
+  # The shutdown endpoint runs on its own server that is bound to loopback, so it cannot be reached from the network.
+  server:
+    port: 8081
+    address: 127.0.0.1
+  endpoints:
+    web:
+      exposure:
+        include: health,shutdown
+  endpoint:
+    shutdown:
+      access: unrestricted
 
