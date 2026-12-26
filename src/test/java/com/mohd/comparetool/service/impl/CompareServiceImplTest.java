@@ -5,6 +5,7 @@ import com.mohd.comparetool.model.CompareStatus;
 import com.mohd.comparetool.model.FileComparisonResult;
 import com.mohd.comparetool.model.FolderComparisonResult;
 import com.mohd.comparetool.service.CompareException;
+import com.mohd.comparetool.service.CompareProgressListener;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -16,6 +17,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -338,6 +340,54 @@ class CompareServiceImplTest {
 		assertThatThrownBy(() -> this.compareService.compareFolders(this.sourceFolder.toString(), " "))
 			.isInstanceOf(CompareException.class)
 			.hasMessageContaining("Target folder is required");
+	}
+
+	@Test
+	void compareFoldersReportsEveryComparedFileToTheProgressListener() throws IOException {
+		writeWorkbook(this.sourceFolder, "customer.xlsx", "Data", new Object[][] { { "Name" } });
+		writeWorkbook(this.targetFolder, "customer_77.xlsx", "Data", new Object[][] { { "Name" } });
+		writeWorkbook(this.sourceFolder, "orders.xlsx", "Data", new Object[][] { { "Item" } });
+		writeWorkbook(this.targetFolder, "orders.xlsx", "Data", new Object[][] { { "Item" } });
+
+		ProgressRecorder recorder = new ProgressRecorder();
+		this.compareService.compareFolders(this.sourceFolder.toString(), this.targetFolder.toString(), recorder);
+
+		assertThat(recorder.discovered).containsExactly(2);
+		assertThat(recorder.started).containsExactly("customer.xlsx \u2192 customer_77.xlsx|0/2", "orders.xlsx|1/2");
+	}
+
+	@Test
+	void compareFileReportsTheSelectedFileToTheProgressListener() throws IOException {
+		writeWorkbook(this.sourceFolder, "customer.xlsx", "Data", new Object[][] { { "Name" } });
+		writeWorkbook(this.targetFolder, "customer.xlsx", "Data", new Object[][] { { "Name" } });
+
+		ProgressRecorder recorder = new ProgressRecorder();
+		this.compareService.compareFile(this.sourceFolder.toString(), this.targetFolder.toString(), "customer.xlsx",
+				"customer.xlsx", recorder);
+
+		assertThat(recorder.discovered).containsExactly(1);
+		assertThat(recorder.started).containsExactly("customer.xlsx|0/1");
+	}
+
+	/**
+	 * Collects the progress updates of the comparison service.
+	 */
+	private static final class ProgressRecorder implements CompareProgressListener {
+
+		private final List<Integer> discovered = new ArrayList<>();
+
+		private final List<String> started = new ArrayList<>();
+
+		@Override
+		public void onFilesDiscovered(int totalFiles) {
+			this.discovered.add(totalFiles);
+		}
+
+		@Override
+		public void onFileStarted(String fileLabel, int completedFiles, int totalFiles) {
+			this.started.add(fileLabel + "|" + completedFiles + "/" + totalFiles);
+		}
+
 	}
 
 	private Path writeWorkbook(Path folder, String fileName, String sheetName, Object[][] values) throws IOException {

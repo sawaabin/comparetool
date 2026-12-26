@@ -702,6 +702,100 @@ body {
 	margin: 0;
 }
 
+.progress-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 40;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	background: rgba(15, 23, 42, 0.45);
+	backdrop-filter: blur(2px);
+}
+
+.progress-overlay[hidden] {
+	display: none;
+}
+
+.progress-dialog {
+	width: min(520px, 100%);
+	padding: 24px 26px 18px;
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	box-shadow: 0 30px 70px -30px rgba(15, 23, 42, 0.65);
+}
+
+.progress-dialog .eyebrow {
+	margin-bottom: 6px;
+}
+
+.progress-dialog__title {
+	margin: 0 0 18px;
+	font-size: 1.12rem;
+}
+
+.progress-track {
+	height: 12px;
+	background: #e2e8f0;
+	border-radius: 999px;
+	overflow: hidden;
+}
+
+.progress-bar {
+	width: 0;
+	height: 100%;
+	background: linear-gradient(135deg, var(--brand) 0%, var(--brand-dark) 100%);
+	border-radius: 999px;
+	transition: width 220ms ease;
+}
+
+.progress-meta {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 16px;
+	margin-top: 14px;
+}
+
+.progress-file {
+	font-family: "Cascadia Mono", "Segoe UI Mono", Consolas, monospace;
+	font-size: 0.86rem;
+	word-break: break-word;
+}
+
+.progress-percent {
+	flex: 0 0 auto;
+	font-size: 1.05rem;
+	font-weight: 700;
+	color: var(--brand-dark);
+	font-variant-numeric: tabular-nums;
+}
+
+.progress-note {
+	margin: 6px 0 0;
+	font-size: 0.82rem;
+	color: var(--ink-muted);
+}
+
+.progress-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 12px;
+	margin-top: 18px;
+}
+
+.progress-actions .btn-secondary {
+	padding: 9px 16px;
+	font-size: 0.85rem;
+}
+
+#comparison-result {
+	/* Keeps the sticky site header from covering the headline when the page scrolls to the result. */
+	scroll-margin-top: 84px;
+}
+
 @media (max-width: 760px) {
 	.page {
 		padding: 32px 16px 48px;

@@ -1,6 +1,7 @@
 package com.mohd.comparetool.controller;
 
 import com.mohd.comparetool.model.CompareConfiguration;
+import com.mohd.comparetool.model.FolderComparisonResult;
 import com.mohd.comparetool.repository.CompareConfigurationRepository;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -78,6 +79,7 @@ class ExcelComparePageRenderTest {
 			.andExpect(content().string(containsString("/images/sawaab-logo.svg")))
 			.andExpect(content().string(containsString("badge--match")))
 			.andExpect(content().string(containsString("badge--mismatch")))
+			.andExpect(content().string(containsString("id=\"comparison-result\"")))
 			.andExpect(content().string(containsString("/excel-compare/details/0")));
 
 		this.mockMvc.perform(get("/excel-compare/details/0").session(session))
@@ -217,6 +219,76 @@ class ExcelComparePageRenderTest {
 			.andExpect(content().string(containsString("File re-compared: report.xlsx")))
 			.andExpect(content().string(containsString("badge--match")))
 			.andExpect(content().string(containsString("No cell differences were found")));
+	}
+
+	@Test
+	void comparePagesRenderTheProgressPopupAndItsScript() throws Exception {
+		writeWorkbook(this.sourceFolder.resolve("report.xlsx"), new Object[][] { { "Status" } });
+		writeWorkbook(this.targetFolder.resolve("report.xlsx"), new Object[][] { { "Status" } });
+
+		MvcResult compareResult = this.mockMvc
+			.perform(post("/excel-compare/compare").param("sourceFolder", this.sourceFolder.toString())
+				.param("targetFolder", this.targetFolder.toString()))
+			.andExpect(status().is3xxRedirection())
+			.andReturn();
+
+		MockHttpSession session = (MockHttpSession) compareResult.getRequest().getSession(false);
+
+		this.mockMvc.perform(get("/excel-compare").session(session))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("id=\"compareProgress\"")))
+			.andExpect(content().string(containsString("data-progress-action=\"/excel-compare/compare/async\"")))
+			.andExpect(content().string(containsString("data-progress-status=\"/excel-compare/progress/\"")))
+			.andExpect(content().string(containsString("data-progress-skip")))
+			.andExpect(content().string(containsString("id=\"compareProgressBar\"")))
+			.andExpect(content().string(containsString("/js/compare-progress.js")));
+
+		this.mockMvc.perform(get("/excel-compare/details/0").session(session))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("id=\"compareProgress\"")))
+			.andExpect(content().string(containsString("/excel-compare/details/0/compare/async")))
+			.andExpect(content().string(containsString("/js/compare-progress.js")));
+	}
+
+	@Test
+	void progressScriptIsServed() throws Exception {
+		this.mockMvc.perform(get("/js/compare-progress.js"))
+			.andExpect(status().isOk())
+			.andExpect(content().string(containsString("compareProgress")));
+	}
+
+	@Test
+	void asynchronousComparisonReportsProgressUntilTheResultIsStored() throws Exception {
+		writeWorkbook(this.sourceFolder.resolve("sales.xlsx"), new Object[][] { { "Region" }, { "North" } });
+		writeWorkbook(this.targetFolder.resolve("sales.xlsx"), new Object[][] { { "Region" }, { "South" } });
+
+		MvcResult startResult = this.mockMvc
+			.perform(post("/excel-compare/compare/async").param("sourceFolder", this.sourceFolder.toString())
+				.param("targetFolder", this.targetFolder.toString()))
+			.andExpect(status().isOk())
+			.andReturn();
+		String jobId = startResult.getResponse().getContentAsString()
+			.replaceAll("(?s).*\"jobId\"\\s*:\\s*\"([^\"]+)\".*", "$1");
+		assertThat(jobId).isNotBlank().doesNotContain("jobId");
+
+		MockHttpSession session = new MockHttpSession();
+		String progressBody = "";
+		long deadline = System.currentTimeMillis() + 10_000;
+		while (System.currentTimeMillis() < deadline) {
+			progressBody = this.mockMvc.perform(get("/excel-compare/progress/" + jobId).session(session))
+				.andExpect(status().isOk())
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+			if (progressBody.contains("\"finished\":true")) {
+				break;
+			}
+			Thread.sleep(50);
+		}
+
+		assertThat(progressBody).contains("\"percentage\":100", "\"redirectUrl\":\"/excel-compare?showResult=true\"");
+		assertThat(session.getAttribute(ExcelCompareController.COMPARISON_SESSION_KEY))
+			.isInstanceOf(FolderComparisonResult.class);
 	}
 
 	private Path writeWorkbook(Path file, Object[][] values) throws IOException {

@@ -6,6 +6,8 @@ import com.mohd.comparetool.model.CompareStatus;
 import com.mohd.comparetool.model.FileComparisonResult;
 import com.mohd.comparetool.model.FolderComparisonResult;
 import com.mohd.comparetool.service.CompareException;
+import com.mohd.comparetool.service.CompareJob;
+import com.mohd.comparetool.service.CompareJobService;
 import com.mohd.comparetool.service.CompareService;
 import com.mohd.comparetool.service.ConfigurationService;
 import org.junit.jupiter.api.Test;
@@ -23,10 +25,12 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -44,6 +48,9 @@ class ExcelCompareControllerTest {
 
 	@MockitoBean
 	private CompareService compareService;
+
+	@MockitoBean
+	private CompareJobService compareJobService;
 
 	@MockitoBean
 	private ConfigurationService configurationService;
@@ -289,6 +296,150 @@ class ExcelCompareControllerTest {
 		this.mockMvc.perform(post("/excel-compare/details/0/compare"))
 			.andExpect(status().is3xxRedirection())
 			.andExpect(redirectedUrl("/excel-compare"));
+	}
+
+	@Test
+	void startAsyncComparisonReturnsTheJobId() throws Exception {
+		given(this.compareJobService.startFolderComparison(SOURCE_FOLDER, TARGET_FOLDER)).willReturn("job-1");
+
+		this.mockMvc
+			.perform(post("/excel-compare/compare/async").param("sourceFolder", SOURCE_FOLDER)
+				.param("targetFolder", TARGET_FOLDER))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.jobId").value("job-1"));
+	}
+
+	@Test
+	void startAsyncComparisonRequiresBothFolderFields() throws Exception {
+		this.mockMvc
+			.perform(post("/excel-compare/compare/async").param("sourceFolder", "   ").param("targetFolder", ""))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errorMessage")
+				.value("Please enter both the source folder and the target folder."));
+
+		verifyNoInteractions(this.compareJobService);
+	}
+
+	@Test
+	void startAsyncFileComparisonReturnsTheJobId() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		session.setAttribute(ExcelCompareController.COMPARISON_SESSION_KEY, comparison());
+		given(this.compareJobService.startFileComparison(SOURCE_FOLDER, TARGET_FOLDER, "sales.xlsx", "sales.xlsx", 1))
+			.willReturn("job-2");
+
+		this.mockMvc.perform(post("/excel-compare/details/1/compare/async").session(session))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.jobId").value("job-2"));
+	}
+
+	@Test
+	void startAsyncFileComparisonRejectsAMissingComparison() throws Exception {
+		this.mockMvc.perform(post("/excel-compare/details/1/compare/async"))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.errorMessage")
+				.value("This comparison is no longer available. Please compare both folders again."));
+
+		verifyNoInteractions(this.compareJobService);
+	}
+
+	@Test
+	void progressOfARunningJobReportsTheCurrentFileAndPercentage() throws Exception {
+		CompareJob job = new CompareJob("job-1", CompareJob.Kind.FOLDER, -1);
+		job.filesDiscovered(2);
+		job.fileStarted("sales.xlsx", 1, 2);
+		given(this.compareJobService.findJob("job-1")).willReturn(Optional.of(job));
+
+		this.mockMvc.perform(get("/excel-compare/progress/job-1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.currentFileName").value("sales.xlsx"))
+			.andExpect(jsonPath("$.completedFiles").value(1))
+			.andExpect(jsonPath("$.totalFiles").value(2))
+			.andExpect(jsonPath("$.percentage").value(75))
+			.andExpect(jsonPath("$.finished").value(false));
+	}
+
+	@Test
+	void progressOfAFinishedFolderJobStoresTheResultAndReturnsTheRedirect() throws Exception {
+		FolderComparisonResult completion = comparison();
+		CompareJob job = new CompareJob("job-1", CompareJob.Kind.FOLDER, -1);
+		job.filesDiscovered(2);
+		job.completed(completion);
+		given(this.compareJobService.findJob("job-1")).willReturn(Optional.of(job));
+
+		MockHttpSession session = new MockHttpSession();
+
+		this.mockMvc.perform(get("/excel-compare/progress/job-1").session(session))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.finished").value(true))
+			.andExpect(jsonPath("$.percentage").value(100))
+			.andExpect(jsonPath("$.redirectUrl").value("/excel-compare?showResult=true"));
+
+		assertThat(session.getAttribute(ExcelCompareController.COMPARISON_SESSION_KEY)).isSameAs(completion);
+		verify(this.compareJobService).discardJob("job-1");
+	}
+
+	@Test
+	void progressOfAFinishedFileJobReplacesTheStoredRow() throws Exception {
+		FolderComparisonResult stored = comparison();
+		FileComparisonResult refreshed = new FileComparisonResult("sales.xlsx", "sales.xlsx", List.of(), List.of(),
+				false);
+		CompareJob job = new CompareJob("job-2", CompareJob.Kind.FILE, 1);
+		job.filesDiscovered(1);
+		job.fileStarted("sales.xlsx", 0, 1);
+		job.completed(refreshed);
+		given(this.compareJobService.findJob("job-2")).willReturn(Optional.of(job));
+
+		MockHttpSession session = new MockHttpSession();
+		session.setAttribute(ExcelCompareController.COMPARISON_SESSION_KEY, stored);
+
+		this.mockMvc.perform(get("/excel-compare/progress/job-2").session(session))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.finished").value(true))
+			.andExpect(jsonPath("$.redirectUrl").value("/excel-compare/details/1"));
+
+		FolderComparisonResult updated = (FolderComparisonResult) session
+			.getAttribute(ExcelCompareController.COMPARISON_SESSION_KEY);
+		assertThat(updated.getFiles().get(0)).isSameAs(stored.getFiles().get(0));
+		assertThat(updated.getFiles().get(1)).isSameAs(refreshed);
+		assertThat(session.getAttribute(ExcelCompareController.DETAILS_MESSAGE_SESSION_KEY))
+			.isEqualTo("File re-compared: sales.xlsx");
+		verify(this.compareJobService).discardJob("job-2");
+	}
+
+	@Test
+	void progressOfAFailedJobReportsTheErrorMessage() throws Exception {
+		CompareJob job = new CompareJob("job-1", CompareJob.Kind.FOLDER, -1);
+		job.failed("Target folder does not exist or is not a directory: " + TARGET_FOLDER);
+		given(this.compareJobService.findJob("job-1")).willReturn(Optional.of(job));
+
+		this.mockMvc.perform(get("/excel-compare/progress/job-1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.finished").value(true))
+			.andExpect(jsonPath("$.errorMessage")
+				.value("Target folder does not exist or is not a directory: " + TARGET_FOLDER));
+
+		verify(this.compareJobService).discardJob("job-1");
+	}
+
+	@Test
+	void progressOfAnUnknownJobIsNotFound() throws Exception {
+		given(this.compareJobService.findJob("gone")).willReturn(Optional.empty());
+
+		this.mockMvc.perform(get("/excel-compare/progress/gone"))
+			.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void detailsPageShowsTheRecompareMessageOfABackgroundJobOnce() throws Exception {
+		MockHttpSession session = new MockHttpSession();
+		session.setAttribute(ExcelCompareController.COMPARISON_SESSION_KEY, comparison());
+		session.setAttribute(ExcelCompareController.DETAILS_MESSAGE_SESSION_KEY, "File re-compared: sales.xlsx");
+
+		this.mockMvc.perform(get("/excel-compare/details/1").session(session))
+			.andExpect(status().isOk())
+			.andExpect(model().attribute("successMessage", "File re-compared: sales.xlsx"));
+
+		assertThat(session.getAttribute(ExcelCompareController.DETAILS_MESSAGE_SESSION_KEY)).isNull();
 	}
 
 	private FolderComparisonResult comparison() {

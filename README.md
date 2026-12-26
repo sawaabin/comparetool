@@ -49,6 +49,7 @@ is highlighted.
 | Clear status | Green `MATCH` or red `MISMATCH` badge with a one-line reason below the badge |
 | Details link | Every row links to the differing cells of that pair |
 | Re-compare one file | *Compare file* re-reads only the selected pair after a workbook was fixed |
+| Progress popup | Both buttons show a modal progress bar with the file that is currently compared and the percentage of completion |
 | Saved configurations | Save, reuse (*Use*) and delete (*Delete*) folder pairs; duplicates are stored once |
 | Robust errors | Missing folders, unreadable workbooks and structural differences are reported, never thrown at the user |
 
@@ -88,7 +89,8 @@ Then open <http://localhost:8080>:
 ## Using Excel Compare
 
 1. **Compare all files** — enter the absolute source and target folder paths and submit the form.
-   The result table lists every pair:
+   While the comparison runs, a progress popup shows the workbook that is currently read and the percentage
+   of completion; when it is done the page scrolls down to the result table. The result table lists every pair:
 
    | # | Source file name | Target file name | Compare status | Row differences | Cell differences | Details |
    |---|---|---|---|---|---|---|
@@ -100,7 +102,8 @@ Then open <http://localhost:8080>:
    differing cells (sheet, row, column, source value, target value).
 
 3. **Re-compare one file** — after fixing a workbook press **Compare file** on the details page. Only that pair
-   is read again (by the same name key) and the row is refreshed with `File re-compared: <file>`.
+   is read again (by the same name key) and the row is refreshed with `File re-compared: <file>`. The same
+   progress popup reports the file name and the percentage.
 
 4. **Save a folder pair** — **Save configuration** stores the two paths; the *Saved configurations* card lists
    source folder, target folder and save time with two actions:
@@ -174,15 +177,21 @@ compares just that pair. The refreshed result replaces only that row of the sess
 | `GET` | `/tools` | tools overview with the Excel Compare entry |
 | `GET` | `/excel-compare` | comparison form, saved configurations, last result of the session |
 | `POST` | `/excel-compare/compare` | compares both folders and stores the result in the session |
+| `POST` | `/excel-compare/compare/async` | starts the comparison as a background job, returns `{"jobId": "…"}` |
+| `GET` | `/excel-compare/progress/{jobId}` | progress JSON (`currentFileName`, `completedFiles`, `totalFiles`, `percentage`, `finished`, `errorMessage`, `redirectUrl`) |
 | `POST` | `/excel-compare/configurations` | saves the entered source/target pair |
 | `GET` | `/excel-compare/configurations/{id}` | loads a saved pair into the form |
 | `POST` | `/excel-compare/configurations/{id}/delete` | deletes a saved pair |
 | `GET` | `/excel-compare/details/{fileIndex}` | cell differences of one file pair |
 | `POST` | `/excel-compare/details/{fileIndex}/compare` | re-compares that single file pair |
-| `GET` | `/css/compare.css`, `/images/*.svg` | static resources |
+| `POST` | `/excel-compare/details/{fileIndex}/compare/async` | re-compares that pair as a background job, returns `{"jobId": "…"}` |
+| `GET` | `/css/compare.css`, `/js/compare-progress.js`, `/images/*.svg` | static resources |
 | `GET` | `/h2-console` | H2 web console (development aid) |
 
-All forms use POST/Redirect/GET; results and errors are shown through flash attributes.
+All forms use POST/Redirect/GET; results and errors are shown through flash attributes. The asynchronous endpoints
+are used by the progress popup (`static/js/compare-progress.js`): the form is posted with `fetch`, the returned job id
+is polled until the comparison finished, and the finished job stores its result in the HTTP session before the page
+navigates to the `redirectUrl`. When JavaScript is not available the forms fall back to the synchronous endpoints.
 
 ## Project structure
 
@@ -194,10 +203,11 @@ comparetool/
 │   ├── ComparetoolApplication.java      entry point, creates ./data before start-up
 │   ├── controller/
 │   │   ├── HomeController.java          /, /about, /tools
-│   │   └── ExcelCompareController.java  compare, configurations, details, re-compare
+│   │   └── ExcelCompareController.java  compare (sync + async), progress, configurations, details
 │   ├── model/
 │   │   ├── CellDifference.java          one differing cell
 │   │   ├── CompareConfiguration.java    saved source/target pair (@Table)
+│   │   ├── CompareProgress.java         progress JSON of a running comparison
 │   │   ├── CompareStatus.java           MATCH / MISMATCH
 │   │   ├── FileComparisonResult.java    per-file result: counts, notes, pairing note
 │   │   └── FolderComparisonResult.java  result of a whole folder run (session object)
@@ -205,15 +215,20 @@ comparetool/
 │   │   └── CompareConfigurationRepository.java
 │   └── service/
 │       ├── CompareException.java        invalid folder / unreadable input
-│       ├── CompareService.java          compareFolders(...), compareFile(...)
+│       ├── CompareJob.java              state of a background comparison
+│       ├── CompareJobService.java       startFolderComparison, startFileComparison, findJob, discardJob
+│       ├── CompareProgressListener.java current file callback of a comparison
+│       ├── CompareService.java          compareFolders(...), compareFile(...), listener overloads
 │       ├── ConfigurationService.java    findAll, findById, save, delete
 │       └── impl/
+│           ├── CompareJobServiceImpl.java     background jobs on virtual threads
 │           ├── CompareServiceImpl.java        POI comparison, pairing, re-compare
 │           └── ConfigurationServiceImpl.java  persistence of folder pairs
 ├── src/main/resources/
 │   ├── application.yaml                 datasource, SQL init, H2 console
 │   ├── schema.sql                       compare_configuration table
-│   ├── static/css/compare.css           styling of all pages
+│   ├── static/css/compare.css           styling of all pages (incl. progress popup)
+│   ├── static/js/compare-progress.js    async submit + polling of the progress popup
 │   ├── static/images/sawaab-logo.svg    site logo (header, favicon, homepage, about)
 │   ├── static/images/logo.svg           Excel Compare tool icon
 │   └── templates/
@@ -222,7 +237,9 @@ comparetool/
 │       ├── tools.html                   tools overview
 │       ├── excel-compare.html           comparison page
 │       ├── excel-compare-details.html   cell differences of one pair
-│       └── fragments/layout.html        shared <head> and site header
+│       └── fragments/
+│           ├── layout.html              shared <head> and site header
+│           └── progress-dialog.html     modal progress popup of both compare buttons
 └── src/test/
     ├── java/com/mohd/comparetool/…      service, controller, render and context tests
     └── resources/application.yaml       in-memory H2 for tests
@@ -342,13 +359,14 @@ Behaviour of the generated scripts:
 
 | Test class | Count | Focus |
 |---|---|---|
-| `CompareServiceImplTest` | 17 | pairing with ignored numbers, cell/row counts, missing files, sheet differences, 250-difference cap, single-file re-compare |
+| `CompareServiceImplTest` | 19 | pairing with ignored numbers, cell/row counts, missing files, sheet differences, 250-difference cap, single-file re-compare, progress callbacks |
+| `CompareJobServiceImplTest` | 5 | background jobs: folder/file result, job state, error handling, discard |
 | `ConfigurationServiceImplTest` | 8 | persistence, trimming, duplicate handling, delete, validation |
-| `ExcelCompareControllerTest` | 21 | home/about/tools views, redirects, flash messages, session handling, form endpoints (mocked services) |
-| `ExcelComparePageRenderTest` | 9 | real Thymeleaf rendering: homepage, about, tools, result table, details page, save/delete configuration, re-compare, logos and CSS |
+| `ExcelCompareControllerTest` | 31 | home/about/tools views, redirects, flash messages, session handling, form endpoints, async start and progress endpoints (mocked services) |
+| `ExcelComparePageRenderTest` | 12 | real Thymeleaf rendering: homepage, about, tools, result table, details page, save/delete configuration, re-compare, progress popup and script, async comparison |
 | `ComparetoolApplicationTests` | 1 | application context |
 
-**56 tests in total.** They run against `src/test/resources/application.yaml`
+**76 tests in total.** They run against `src/test/resources/application.yaml`
 (`jdbc:h2:mem:comparetool-test`), so the developer database below `data/` is never touched.
 
 ## Creator and contributing
@@ -367,5 +385,10 @@ Behaviour of the generated scripts:
   and the pairing note in the details view tells which files were matched.
 - Values are compared as Excel displays them, so a different cell format alone can already produce a difference.
 - At most 250 differences per file are collected; the details page flags a truncated list.
+- The progress popup requires JavaScript; without it both buttons post to the synchronous endpoints and the page
+  reloads once the comparison is finished.
+- After updating the application restart it before checking the pages: Thymeleaf caches the parsed templates, so a
+  running instance keeps serving the old page. The script and stylesheet URLs are versioned (`?v=4`) so a browser
+  cannot keep an outdated copy.
 - The last comparison result lives in the HTTP session (lost on restart); saved configurations are persisted in
   H2. Each browser session keeps its own result, so several users can work independently.

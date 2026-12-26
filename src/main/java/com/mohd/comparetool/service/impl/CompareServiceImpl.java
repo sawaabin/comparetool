@@ -4,6 +4,7 @@ import com.mohd.comparetool.model.CellDifference;
 import com.mohd.comparetool.model.FileComparisonResult;
 import com.mohd.comparetool.model.FolderComparisonResult;
 import com.mohd.comparetool.service.CompareException;
+import com.mohd.comparetool.service.CompareProgressListener;
 import com.mohd.comparetool.service.CompareService;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.DataFormatter;
@@ -66,7 +67,8 @@ public class CompareServiceImpl implements CompareService {
 	private static final Logger log = LoggerFactory.getLogger(CompareServiceImpl.class);
 
 	@Override
-	public FolderComparisonResult compareFolders(String sourceFolder, String targetFolder) {
+	public FolderComparisonResult compareFolders(String sourceFolder, String targetFolder,
+			CompareProgressListener listener) {
 		Path sourceDirectory = toDirectory(sourceFolder, "Source");
 		Path targetDirectory = toDirectory(targetFolder, "Target");
 
@@ -77,21 +79,35 @@ public class CompareServiceImpl implements CompareService {
 		fileKeys.addAll(sourceFiles.keySet());
 		fileKeys.addAll(targetFiles.keySet());
 
+		int totalFiles = countFiles(fileKeys, sourceFiles, targetFiles);
+		listener.onFilesDiscovered(totalFiles);
+
 		List<FileComparisonResult> results = new ArrayList<>();
+		int completedFiles = 0;
 		for (String fileKey : fileKeys) {
 			List<Path> sources = sourceFiles.getOrDefault(fileKey, List.of());
 			List<Path> targets = targetFiles.getOrDefault(fileKey, List.of());
 			int pairedFiles = Math.min(sources.size(), targets.size());
 			for (int fileIndex = 0; fileIndex < pairedFiles; fileIndex++) {
-				results.add(compareFiles(sources.get(fileIndex), targets.get(fileIndex)));
+				Path source = sources.get(fileIndex);
+				Path target = targets.get(fileIndex);
+				listener.onFileStarted(comparisonLabel(source, target), completedFiles, totalFiles);
+				results.add(compareFiles(source, target));
+				completedFiles++;
 			}
 			for (int fileIndex = pairedFiles; fileIndex < sources.size(); fileIndex++) {
-				results.add(new FileComparisonResult(fileName(sources.get(fileIndex)), null, List.of(),
+				Path source = sources.get(fileIndex);
+				listener.onFileStarted(fileName(source), completedFiles, totalFiles);
+				results.add(new FileComparisonResult(fileName(source), null, List.of(),
 						List.of("File is missing in the target folder"), false));
+				completedFiles++;
 			}
 			for (int fileIndex = pairedFiles; fileIndex < targets.size(); fileIndex++) {
-				results.add(new FileComparisonResult(null, fileName(targets.get(fileIndex)), List.of(),
+				Path target = targets.get(fileIndex);
+				listener.onFileStarted(fileName(target), completedFiles, totalFiles);
+				results.add(new FileComparisonResult(null, fileName(target), List.of(),
 						List.of("File is missing in the source folder"), false));
+				completedFiles++;
 			}
 		}
 		return new FolderComparisonResult(sourceDirectory.toString(), targetDirectory.toString(), LocalDateTime.now(),
@@ -100,7 +116,7 @@ public class CompareServiceImpl implements CompareService {
 
 	@Override
 	public FileComparisonResult compareFile(String sourceFolder, String targetFolder, String sourceFileName,
-			String targetFileName) {
+			String targetFileName, CompareProgressListener listener) {
 		Path sourceDirectory = toDirectory(sourceFolder, "Source");
 		Path targetDirectory = toDirectory(targetFolder, "Target");
 		String referenceName = (sourceFileName != null) ? sourceFileName : targetFileName;
@@ -110,6 +126,8 @@ public class CompareServiceImpl implements CompareService {
 		String fileKey = comparisonKey(referenceName);
 		Path sourceFile = findFile(sourceDirectory, fileKey, sourceFileName);
 		Path targetFile = findFile(targetDirectory, fileKey, targetFileName);
+		listener.onFilesDiscovered(1);
+		listener.onFileStarted(singleComparisonLabel(sourceFile, targetFile, referenceName), 0, 1);
 		if (sourceFile != null && targetFile != null) {
 			return compareFiles(sourceFile, targetFile);
 		}
@@ -122,6 +140,39 @@ public class CompareServiceImpl implements CompareService {
 					List.of("File is missing in the source folder"), false);
 		}
 		throw new CompareException("'" + referenceName + "' was not found in the source or the target folder");
+	}
+
+	/**
+	 * Counts the file pairs that will be compared, so the progress bar can show a percentage.
+	 */
+	private int countFiles(Set<String> fileKeys, Map<String, List<Path>> sourceFiles,
+			Map<String, List<Path>> targetFiles) {
+		int totalFiles = 0;
+		for (String fileKey : fileKeys) {
+			totalFiles += Math.max(sourceFiles.getOrDefault(fileKey, List.of()).size(),
+					targetFiles.getOrDefault(fileKey, List.of()).size());
+		}
+		return totalFiles;
+	}
+
+	/**
+	 * Builds the name that is shown while a pair is compared. A pair whose two names differ shows both names, because
+	 * files are paired by name ignoring numbers.
+	 */
+	private String comparisonLabel(Path sourceFile, Path targetFile) {
+		String sourceName = fileName(sourceFile);
+		String targetName = fileName(targetFile);
+		return sourceName.equalsIgnoreCase(targetName) ? sourceName : sourceName + " \u2192 " + targetName;
+	}
+
+	private String singleComparisonLabel(Path sourceFile, Path targetFile, String referenceName) {
+		if (sourceFile != null && targetFile != null) {
+			return comparisonLabel(sourceFile, targetFile);
+		}
+		if (sourceFile != null) {
+			return fileName(sourceFile);
+		}
+		return (targetFile != null) ? fileName(targetFile) : referenceName;
 	}
 
 	/**

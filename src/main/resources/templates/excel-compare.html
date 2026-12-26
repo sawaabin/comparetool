@@ -17,7 +17,8 @@
 
 
 	<section class="card">
-		<form class="compare-form" th:action="@{/excel-compare/compare}" method="post">
+		<form class="compare-form" th:action="@{/excel-compare/compare}" method="post"
+			  th:attr="data-progress-action=@{/excel-compare/compare/async},data-progress-status=@{/excel-compare/progress/},data-progress-title='Comparing all files'">
 			<div class="form-grid">
 				<div class="field">
 					<label for="sourceFolder">Source folder</label>
@@ -34,7 +35,7 @@
 			</div>
 			<div class="form-footer">
 				<button type="submit" class="btn-primary">Compare all files</button>
-				<button type="submit" class="btn-secondary"
+				<button type="submit" class="btn-secondary" data-progress-skip
 						th:formaction="@{/excel-compare/configurations}">Save configuration</button>
 				<span class="hint">Supported formats: .xlsx, .xlsm, .xls</span>
 			</div>
@@ -82,7 +83,7 @@
 		</div>
 	</section>
 
-	<section class="card" th:if="${comparison != null}">
+	<section class="card" id="comparison-result" th:if="${comparison != null}">
 		<div class="result-header">
 			<div>
 				<h2>Comparison result</h2>
@@ -153,5 +154,10 @@
 	</footer>
 
 </div>
+
+<div th:replace="~{fragments/progress-dialog :: progressDialog}"></div>
+
+<script th:src="@{/js/compare-progress.js(v=4)}" defer></script>
 </body>
 </html>
+

@@ -30,7 +30,8 @@
 				  th:text="${file.status}">MISMATCH</span>
 			<span class="muted" th:text="${file.summary}">3 cells differ</span>
 			<form class="detail-actions" method="post"
-				  th:action="@{/excel-compare/details/{fileIndex}/compare(fileIndex=${fileIndex})}">
+				  th:action="@{/excel-compare/details/{fileIndex}/compare(fileIndex=${fileIndex})}"
+				  th:attr="data-progress-action=@{/excel-compare/details/{fileIndex}/compare/async(fileIndex=${fileIndex})},data-progress-status=@{/excel-compare/progress/},data-progress-title='Comparing file'">
 				<button type="submit" class="btn-secondary">Compare file</button>
 			</form>
 		</div>
@@ -111,5 +112,10 @@
 	</section>
 
 </div>
+
+<div th:replace="~{fragments/progress-dialog :: progressDialog}"></div>
+
+<script th:src="@{/js/compare-progress.js(v=4)}" defer></script>
 </body>
 </html>
+
