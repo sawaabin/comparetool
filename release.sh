@@ -232,7 +232,7 @@ sleep 3
 if kill -0 "$NEW_PID" 2>/dev/null; then
 	echo "$APP_NAME started (pid $NEW_PID)"
 	echo "Log file:    $LOG_FILE"
-	echo "Application: http://localhost:8080/excel-compare (port from config/application.yaml)"
+	echo "Application: http://localhost:9181/excel-compare (port from config/application.yaml)"
 else
 	rm -f "$PID_FILE"
 	tail -n 20 "$LOG_FILE" 2>/dev/null || true
@@ -342,7 +342,7 @@ for /f "usebackq delims=" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass
 if defined NEW_PID (
 	echo %APP_NAME% started ^(pid %NEW_PID%^)
 	echo Log file:    %LOG_FILE%
-	echo Application: http://localhost:8080/excel-compare ^(port from config\application.yaml^)
+	echo Application: http://localhost:9181/excel-compare ^(port from config\application.yaml^)
 	exit /b 0
 )
 
@@ -406,7 +406,7 @@ management:
     shutdown:
       access: unrestricted
 server:
-  port: 8080
+  port: 9181
   shutdown: graceful
 logging:
   file:
@@ -450,7 +450,7 @@ Windows:
 
 The start scripts change into this folder, so config/application.yaml, logs/
 and data/ are resolved relative to it.
-Application URL: http://localhost:8080/excel-compare
+Application URL: http://localhost:9181/excel-compare
 
 Options
 -------
