@@ -154,8 +154,10 @@ explains it: *“Files were paired by name ignoring numbers: 'customer.xlsx' wit
 
 ### 3. Comparing a pair
 
-- **Sheets** are compared by position, from the first up to the sheet count of the larger workbook. A sheet
-  that exists in only one workbook, or a different sheet name at the same position, is a structural note.
+- **Sheets** are compared by position, from the first up to the sheet count of the larger workbook. **Every sheet is
+  compared completely** — a sheet that already contains hundreds of differences never stops the run, so later sheets
+  are inspected as well. A sheet that exists in only one workbook, or a different sheet name at the same position, is
+  a structural note.
 - **Rows and cells:** for every row index `0 … max(lastRowNum)` both rows are compared cell by cell from
   `0 … max(lastCellNum)` — including cells that exist on one side only.
 - **Values** are compared as Excel displays them: `DataFormatter` (locale `US`) plus a `FormulaEvaluator`;
@@ -166,8 +168,9 @@ explains it: *“Files were paired by name ignoring numbers: 'customer.xlsx' wit
   counts the differing cells.
 - **Status:** `MATCH` requires no cell difference **and** no structural note; everything else is `MISMATCH`.
   A workbook that cannot be read is reported as `MISMATCH` with *File could not be read: …*.
-- **Limit:** at most **250 differences per file** are collected (a completely different workbook would otherwise
-  create an endless page); the details page then shows a truncation warning.
+- **Limit:** the details list stores at most **250 differences per sheet** (a completely different workbook would
+  otherwise create an endless page); every sheet is still compared and counted, so the *Row differences* and
+  *Cell differences* columns are exact totals over all sheets. The details page flags the truncated list.
 
 ### 4. Re-comparing a single file
 
@@ -387,7 +390,7 @@ Behaviour of the generated scripts:
 
 | Test class | Count | Focus |
 |---|---|---|
-| `CompareServiceImplTest` | 19 | pairing with ignored numbers, cell/row counts, missing files, sheet differences, 250-difference cap, single-file re-compare, progress callbacks |
+| `CompareServiceImplTest` | 21 | pairing with ignored numbers, cell/row counts, missing files, sheet differences, 250-differences-per-sheet storage cap, comparison of every sheet, untouched workbooks, single-file re-compare, progress callbacks |
 | `CompareJobServiceImplTest` | 5 | background jobs: folder/file result, job state, error handling, discard |
 | `ConfigurationServiceImplTest` | 8 | persistence, trimming, duplicate handling, delete, validation |
 | `ExcelCompareControllerTest` | 31 | home/about/tools views, redirects, flash messages, session handling, form endpoints, async start and progress endpoints (mocked services) |
@@ -395,7 +398,7 @@ Behaviour of the generated scripts:
 | `ShutdownEndpointTest` | 2 | actuator health is exposed and `/actuator/shutdown` is exposed as POST-only (405 on GET, never invoked) |
 | `ComparetoolApplicationTests` | 1 | application context |
 
-**79 tests in total.** They run against `src/test/resources/application.yaml`
+**81 tests in total.** They run against `src/test/resources/application.yaml`
 (`jdbc:h2:mem:comparetool-test`), so the developer database below `data/` is never touched.
 
 ## Creator and contributing
@@ -413,7 +416,9 @@ Behaviour of the generated scripts:
 - Workbooks are paired by name ignoring numbers; when several files share a key they are paired alphabetically
   and the pairing note in the details view tells which files were matched.
 - Values are compared as Excel displays them, so a different cell format alone can already produce a difference.
-- At most 250 differences per file are collected; the details page flags a truncated list.
+- Workbooks are opened **read-only**; a comparison never modifies, re-saves or "repairs" the compared files.
+- At most 250 differences per sheet are stored for the details page; every sheet is still compared completely and the
+  row/cell counters are exact totals.
 - The progress popup requires JavaScript; without it both buttons post to the synchronous endpoints and the page
   reloads once the comparison is finished.
 - After updating the application restart it before checking the pages: Thymeleaf caches the parsed templates, so a

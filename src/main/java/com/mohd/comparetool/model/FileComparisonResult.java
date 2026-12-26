@@ -10,6 +10,10 @@ import java.util.List;
  * <p>
  * Workbooks are paired by name ignoring numbers, so the source file name can differ from the target file name. In that
  * case {@link #getPairingNote()} explains how the two files were matched.
+ * <p>
+ * Every sheet of both workbooks is compared; {@link #getDifferenceCount()} and {@link #getRowDifferenceCount()} are the
+ * exact totals over all sheets. {@link #getDifferences()} only holds the first differences of each sheet, so a workbook
+ * whose first sheet differs in thousands of cells still reports the differences of its later sheets.
  */
 @Getter
 public class FileComparisonResult {
@@ -26,6 +30,10 @@ public class FileComparisonResult {
 
 	private final boolean detailsTruncated;
 
+	private final int differenceCount;
+
+	private final int rowDifferenceCount;
+
 	public FileComparisonResult(String sourceFileName, String targetFileName, List<CellDifference> differences,
 			List<String> notes, boolean detailsTruncated) {
 		this(sourceFileName, targetFileName, differences, notes, null, detailsTruncated);
@@ -33,36 +41,29 @@ public class FileComparisonResult {
 
 	public FileComparisonResult(String sourceFileName, String targetFileName, List<CellDifference> differences,
 			List<String> notes, String pairingNote, boolean detailsTruncated) {
+		this(sourceFileName, targetFileName, differences, notes, pairingNote, detailsTruncated, differences.size(),
+				countRows(differences));
+	}
+
+	public FileComparisonResult(String sourceFileName, String targetFileName, List<CellDifference> differences,
+			List<String> notes, String pairingNote, boolean detailsTruncated, int differenceCount,
+			int rowDifferenceCount) {
 		this.sourceFileName = sourceFileName;
 		this.targetFileName = targetFileName;
 		this.differences = List.copyOf(differences);
 		this.notes = List.copyOf(notes);
 		this.pairingNote = pairingNote;
 		this.detailsTruncated = detailsTruncated;
+		this.differenceCount = differenceCount;
+		this.rowDifferenceCount = rowDifferenceCount;
 	}
 
 	public CompareStatus getStatus() {
-		return differences.isEmpty() && notes.isEmpty() ? CompareStatus.MATCH : CompareStatus.MISMATCH;
+		return this.differenceCount == 0 && notes.isEmpty() ? CompareStatus.MATCH : CompareStatus.MISMATCH;
 	}
 
 	public boolean isMatch() {
 		return getStatus() == CompareStatus.MATCH;
-	}
-
-	public int getDifferenceCount() {
-		return differences.size();
-	}
-
-	/**
-	 * Number of rows that contain at least one differing cell. All differences of one row are counted once, so a row
-	 * with three changed cells still counts as one row difference.
-	 * @return the number of rows with at least one cell difference
-	 */
-	public int getRowDifferenceCount() {
-		return (int) this.differences.stream()
-			.map(difference -> difference.getSheetName() + '#' + difference.getRowNumber())
-			.distinct()
-			.count();
 	}
 
 	/**
@@ -79,11 +80,19 @@ public class FileComparisonResult {
 		if (this.targetFileName == null) {
 			return "File is missing in the target folder";
 		}
-		if (this.differences.isEmpty()) {
+		if (this.differenceCount == 0) {
 			return "Workbook structure differs";
 		}
-		String summary = this.differences.size() + (this.differences.size() == 1 ? " cell differs" : " cells differ");
-		return this.detailsTruncated ? summary + " (first " + this.differences.size() + " shown)" : summary;
+		String summary = this.differenceCount + (this.differenceCount == 1 ? " cell differs" : " cells differ");
+		return this.detailsTruncated ? summary + " (" + this.differences.size() + " shown)" : summary;
+	}
+
+	private static int countRows(List<CellDifference> differences) {
+		return (int) differences.stream()
+			.map(difference -> difference.getSheetName() + '#' + difference.getRowNumber())
+			.distinct()
+			.count();
 	}
 
 }
+

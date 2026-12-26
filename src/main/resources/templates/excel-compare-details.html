@@ -66,7 +66,9 @@
 		</ul>
 
 		<p class="alert alert--warning" th:if="${file.detailsTruncated}">
-			Only the first <span th:text="${file.differenceCount}"></span> differences are listed.
+			All sheets were compared. The list below is limited to the first differences of each sheet
+			(<span th:text="${file.differences.size()}"></span> of
+			<span th:text="${file.differenceCount}"></span> differences shown).
 		</p>
 	</section>
 

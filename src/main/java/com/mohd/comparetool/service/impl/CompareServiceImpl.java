@@ -25,6 +25,8 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -48,10 +50,11 @@ import java.util.stream.Stream;
 public class CompareServiceImpl implements CompareService {
 
 	/**
-	 * Upper bound of collected cell differences per file so a completely different workbook does not produce an
-	 * endless details page.
+	 * Upper bound of cell differences that are stored per sheet, so a completely different workbook does not produce an
+	 * endless details page. The comparison itself always walks every sheet, every row and every cell; only the stored
+	 * details are limited.
 	 */
-	static final int MAX_DIFFERENCES_PER_FILE = 250;
+	static final int MAX_DIFFERENCES_PER_SHEET = 250;
 
 	/**
 	 * Excel extensions supported by {@link WorkbookFactory}.
@@ -201,9 +204,8 @@ public class CompareServiceImpl implements CompareService {
 	 * @return the outcome of the comparison
 	 */
 	FileComparisonResult compareFiles(Path sourceFile, Path targetFile) {
-		List<CellDifference> differences = new ArrayList<>();
 		List<String> notes = new ArrayList<>();
-		DifferenceCollector collector = new DifferenceCollector(differences);
+		DifferenceCollector collector = new DifferenceCollector();
 		String sourceName = fileName(sourceFile);
 		String targetName = fileName(targetFile);
 		String pairingNote = (sourceName.equalsIgnoreCase(targetName)) ? null
@@ -214,7 +216,7 @@ public class CompareServiceImpl implements CompareService {
 			FormulaEvaluator sourceEvaluator = sourceWorkbook.getCreationHelper().createFormulaEvaluator();
 			FormulaEvaluator targetEvaluator = targetWorkbook.getCreationHelper().createFormulaEvaluator();
 			int sheetCount = Math.max(sourceWorkbook.getNumberOfSheets(), targetWorkbook.getNumberOfSheets());
-			for (int sheetIndex = 0; sheetIndex < sheetCount && !collector.isFull(); sheetIndex++) {
+			for (int sheetIndex = 0; sheetIndex < sheetCount; sheetIndex++) {
 				Sheet sourceSheet = sheet(sourceWorkbook, sheetIndex);
 				Sheet targetSheet = sheet(targetWorkbook, sheetIndex);
 				if (sourceSheet == null) {
@@ -236,13 +238,14 @@ public class CompareServiceImpl implements CompareService {
 			log.warn("Could not compare '{}' with '{}'", sourceFile, targetFile, ex);
 			notes.add("File could not be read: " + ex.getMessage());
 		}
-		return new FileComparisonResult(sourceName, targetName, differences, notes, pairingNote,
-				collector.isFull());
+		return new FileComparisonResult(sourceName, targetName, collector.differences(), notes, pairingNote,
+				collector.isTruncated(), collector.getDifferenceCount(), collector.getRowDifferenceCount());
 	}
 
 	/**
 	 * Compares all rows of two sheets. Row {@code n} of the source is compared with row {@code n} of the target and
-	 * every cell of the row is checked, including cells that only exist on one side.
+	 * every cell of the row is checked, including cells that only exist on one side. The comparison never stops early,
+	 * so every sheet is inspected completely even when one sheet already produced a lot of differences.
 	 */
 	private void compareSheets(Sheet sourceSheet, Sheet targetSheet, DataFormatter formatter,
 			FormulaEvaluator sourceEvaluator, FormulaEvaluator targetEvaluator, DifferenceCollector collector) {
@@ -260,9 +263,6 @@ public class CompareServiceImpl implements CompareService {
 				if (!sourceValue.equals(targetValue)) {
 					collector.add(new CellDifference(sourceSheet.getSheetName(), rowIndex + 1,
 							CellReference.convertNumToColString(cellIndex), sourceValue, targetValue));
-					if (collector.isFull()) {
-						return;
-					}
 				}
 			}
 		}
@@ -298,8 +298,11 @@ public class CompareServiceImpl implements CompareService {
 		return row.getLastCellNum();
 	}
 
+	/**
+	 * Opens a workbook <strong>read-only</strong>: a comparison must never modify (or "repair") the files on disk.
+	 */
 	private Workbook openWorkbook(Path file) throws IOException {
-		return WorkbookFactory.create(file.toFile());
+		return WorkbookFactory.create(file.toFile(), null, true);
 	}
 
 	private Sheet sheet(Workbook workbook, int sheetIndex) {
@@ -371,31 +374,48 @@ public class CompareServiceImpl implements CompareService {
 	}
 
 	/**
-	 * Collects cell differences row by row and stops at {@link #MAX_DIFFERENCES_PER_FILE}.
+	 * Counts every cell difference of every sheet and stores at most {@link #MAX_DIFFERENCES_PER_SHEET} of them per
+	 * sheet. Because the comparison is never aborted, the totals cover all sheets and every sheet with differences is
+	 * represented in the details list.
 	 */
 	private static final class DifferenceCollector {
 
-		private final List<CellDifference> differences;
+		private final List<CellDifference> differences = new ArrayList<>();
 
-		private boolean full;
+		private final Map<String, Integer> storedPerSheet = new HashMap<>();
 
-		private DifferenceCollector(List<CellDifference> differences) {
-			this.differences = differences;
-		}
+		private final Set<String> differentRows = new HashSet<>();
+
+		private int differenceCount;
+
+		private boolean truncated;
 
 		private void add(CellDifference difference) {
-			if (this.full) {
-				return;
-			}
-			if (this.differences.size() >= MAX_DIFFERENCES_PER_FILE) {
-				this.full = true;
+			this.differenceCount++;
+			this.differentRows.add(difference.getSheetName() + '#' + difference.getRowNumber());
+			int stored = this.storedPerSheet.getOrDefault(difference.getSheetName(), 0);
+			if (stored >= MAX_DIFFERENCES_PER_SHEET) {
+				this.truncated = true;
 				return;
 			}
 			this.differences.add(difference);
+			this.storedPerSheet.put(difference.getSheetName(), stored + 1);
 		}
 
-		private boolean isFull() {
-			return this.full;
+		private List<CellDifference> differences() {
+			return this.differences;
+		}
+
+		private int getDifferenceCount() {
+			return this.differenceCount;
+		}
+
+		private int getRowDifferenceCount() {
+			return this.differentRows.size();
+		}
+
+		private boolean isTruncated() {
+			return this.truncated;
 		}
 
 	}

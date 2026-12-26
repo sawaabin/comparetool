@@ -306,8 +306,8 @@ class CompareServiceImplTest {
 	}
 
 	@Test
-	void compareFoldersLimitsTheNumberOfCollectedDifferences() throws IOException {
-		int rowCount = CompareServiceImpl.MAX_DIFFERENCES_PER_FILE + 50;
+	void compareFoldersLimitsTheStoredDifferencesPerSheet() throws IOException {
+		int rowCount = CompareServiceImpl.MAX_DIFFERENCES_PER_SHEET + 50;
 		Object[][] sourceRows = new Object[rowCount][1];
 		Object[][] targetRows = new Object[rowCount][1];
 		for (int rowIndex = 0; rowIndex < rowCount; rowIndex++) {
@@ -323,7 +323,52 @@ class CompareServiceImplTest {
 			.get(0);
 
 		assertThat(file.isDetailsTruncated()).isTrue();
-		assertThat(file.getDifferenceCount()).isEqualTo(CompareServiceImpl.MAX_DIFFERENCES_PER_FILE);
+		assertThat(file.getDifferenceCount()).isEqualTo(rowCount);
+		assertThat(file.getRowDifferenceCount()).isEqualTo(rowCount);
+		assertThat(file.getDifferences()).hasSize(CompareServiceImpl.MAX_DIFFERENCES_PER_SHEET);
+	}
+
+	@Test
+	void compareFoldersComparesEverySheetEvenWhenTheFirstSheetExceedsTheStoredDifferenceLimit() throws IOException {
+		int firstSheetRows = CompareServiceImpl.MAX_DIFFERENCES_PER_SHEET + 20;
+		Object[][] sourceFirst = new Object[firstSheetRows][1];
+		Object[][] targetFirst = new Object[firstSheetRows][1];
+		for (int rowIndex = 0; rowIndex < firstSheetRows; rowIndex++) {
+			sourceFirst[rowIndex][0] = "source-" + rowIndex;
+			targetFirst[rowIndex][0] = "target-" + rowIndex;
+		}
+		writeWorkbook(this.sourceFolder, "report.xlsx", List.of(Map.entry("First", sourceFirst),
+				Map.entry("Second", new Object[][] { { "Status" }, { "changed" } })));
+		writeWorkbook(this.targetFolder, "report.xlsx", List.of(Map.entry("First", targetFirst),
+				Map.entry("Second", new Object[][] { { "Status" }, { "original" } })));
+
+		FileComparisonResult file = this.compareService
+			.compareFolders(this.sourceFolder.toString(), this.targetFolder.toString())
+			.getFiles()
+			.get(0);
+
+		assertThat(file.getDifferenceCount()).isEqualTo(firstSheetRows + 1);
+		assertThat(file.getRowDifferenceCount()).isEqualTo(firstSheetRows + 1);
+		assertThat(file.isDetailsTruncated()).isTrue();
+		assertThat(file.getDifferences()).hasSize(CompareServiceImpl.MAX_DIFFERENCES_PER_SHEET + 1);
+		assertThat(file.getDifferences()).anyMatch(difference -> "Second".equals(difference.getSheetName()));
+		assertThat(file.getSummary()).isEqualTo((firstSheetRows + 1) + " cells differ ("
+				+ (CompareServiceImpl.MAX_DIFFERENCES_PER_SHEET + 1) + " shown)");
+	}
+
+	@Test
+	void compareFoldersDoesNotModifyTheComparedWorkbooks() throws IOException {
+		Path source = writeWorkbook(this.sourceFolder, "sales.xlsx", "Data",
+				new Object[][] { { "Region", "Amount" }, { "North", 120.5 } });
+		Path target = writeWorkbook(this.targetFolder, "sales.xlsx", "Data",
+				new Object[][] { { "Region", "Amount" }, { "South", 99.0 } });
+		byte[] sourceBefore = Files.readAllBytes(source);
+		byte[] targetBefore = Files.readAllBytes(target);
+
+		this.compareService.compareFolders(this.sourceFolder.toString(), this.targetFolder.toString());
+
+		assertThat(Files.readAllBytes(source)).isEqualTo(sourceBefore);
+		assertThat(Files.readAllBytes(target)).isEqualTo(targetBefore);
 	}
 
 	@Test
