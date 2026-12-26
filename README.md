@@ -382,6 +382,58 @@ Behaviour of the generated scripts:
 - re-running `release.sh` replaces only `comparetool/`; existing `data/` and `logs/` are kept,
 - `release/` is listed in `.gitignore`.
 
+## Windows EXE with a bundled runtime (jpackage)
+
+`generate-exe.sh` builds a self-contained Windows desktop application with `jpackage`: the app image
+contains `CompareTool.exe`, the application jar and a bundled Java runtime, so the target machine needs
+no JDK. Double-clicking the executable starts Spring Boot and opens `http://localhost:8080` in the
+default browser.
+
+```bash
+./generate-exe.sh                  # mvn clean package + jpackage app image in dist/
+./generate-exe.sh --skip-build     # reuse the jar in target/
+./generate-exe.sh --console        # keep a console window with the server log
+./generate-exe.sh --type exe       # installer instead of an app image (needs the WiX Toolset)
+./generate-exe.sh --run            # start the generated application after packaging
+./generate-exe.sh --help
+```
+
+Requirements: Windows with Git Bash (or MSYS2/Cygwin), a JDK 25 in `JAVA_HOME` (or on `PATH`) that
+contains `jpackage` and `jmods`; the WiX Toolset is only needed for `--type exe` and `--type msi`.
+
+Steps performed by the script:
+
+1. `./mvnw -B -DskipTests clean package`,
+2. verify that `target/comparetool-<version>.jar` is a Spring Boot executable jar and detect the
+   `JarLauncher` main class,
+3. stage the jar in `target/jpackage-input` (so `target/*.exe` or log files never end up in the image),
+4. run `jpackage --type app-image --name CompareTool --app-version <version> --input … --main-jar … --main-class …
+   --dest dist --java-options -Dcomparetool.open-browser=true --java-options -Dspring.main.headless=false`,
+5. report the generated launcher and its bundled runtime.
+
+Generated layout:
+
+```
+dist/CompareTool/
+├── CompareTool.exe          launcher (double-click)
+├── app/                     application jar
+├── runtime/                 bundled Java runtime (no JDK required)
+└── CompareTool.ico
+```
+
+The browser is opened by `BrowserLauncher` (`config/BrowserLauncher.java`), a component that listens to
+`ApplicationReadyEvent` and uses the actual web server port. It is only active with
+`comparetool.open-browser=true`, which the jpackage launcher passes; running the jar, the thin-jar release
+package or a GraalVM native image therefore never opens a browser window on a server.
+
+Notes and limitations:
+
+- the app image is about 210 MB because it contains a complete Java runtime,
+- `--type exe` or `--type msi` create installers and require the WiX Toolset (`candle.exe`, `light.exe`),
+- without `--console` the launcher is a GUI application, so the server log only appears if
+  `logging.file.name` is configured or the application is started with `--console`,
+- `dist/` is listed in `.gitignore`.
+
 ## Tests
 
 ```bash

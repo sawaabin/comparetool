@@ -26,3 +26,5 @@ management:
     shutdown:
       access: unrestricted
 
+server:
+  port: 9181
